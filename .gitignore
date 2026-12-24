@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# PyInstaller / builds
+build/
+dist/
+*.spec
+
+# Local data, keys, configs (never commit!)
+data/
+*.key
+secrets.dat
+ipc.token
+api_key*
+.env
+chat_history.json
+overseer.toml
+overseer.toml.sig
+policy.json
+runtime.json
+pending.json
+cache.json
+history.db
+history.db-*
+logs/
