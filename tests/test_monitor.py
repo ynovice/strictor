@@ -4,12 +4,12 @@ from datetime import datetime
 
 from PIL import Image
 
-from stoic_overseer.config import default_config
-from stoic_overseer.deepseek import DeepSeekError
-from stoic_overseer.monitor import Monitor
-from stoic_overseer.store import StateStore, default_policy
-from stoic_overseer.usage import UsageStore
-from stoic_overseer.winutil import WindowInfo
+from strictor.config import default_config
+from strictor.deepseek import DeepSeekError
+from strictor.monitor import Monitor
+from strictor.store import StateStore, default_policy
+from strictor.usage import UsageStore
+from strictor.winutil import WindowInfo
 
 
 def ts(y, m, d, hh=0, mm=0):
@@ -156,9 +156,9 @@ def test_status_remembers_last_non_terminal_decision(tmp_path):
     m._tick()
     last = m.get_status()["last_non_terminal"]
     assert last and last["process"] == "firefox.exe" and last["category"] == "education"
-    # Switching back to the terminal (to run `overseer status`) keeps the previous decision
+    # Switching back to the terminal (to run `strictor status`) keeps the previous decision
     clock.t += 1
-    cur["win"] = WindowInfo(hwnd=1, pid=4242, process="WindowsTerminal.exe", title="PowerShell — overseer status")
+    cur["win"] = WindowInfo(hwnd=1, pid=4242, process="WindowsTerminal.exe", title="PowerShell — strictor status")
     m._tick()
     st = m.get_status()
     assert st["process"].lower() == "windowsterminal.exe"

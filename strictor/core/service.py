@@ -56,7 +56,7 @@ from .store import StateStore
 from .timeutil import day_start_ts
 from .usage import UsageStore
 
-log = logging.getLogger("stoic_overseer.core.service")
+log = logging.getLogger("strictor.core.service")
 
 _STATS_EVENT_KINDS = (
     "blocked", "offline_block", "policy_applied", "policy_pending", "pending_confirmed", "policy_applied_demo",
@@ -288,7 +288,7 @@ class CoreService:
             if not plan.valid:
                 raise APIError("validation_failed", details={"issues": [i.to_dict() for i in plan.issues]})
             pending = make_pending(
-                plan, now, user_request="overseer off", source="cli",
+                plan, now, user_request="strictor off", source="cli",
                 summary=summary,
             )
             new = attach_pending(st, pending, now, pending["summary"], "cli")
@@ -345,7 +345,7 @@ class CoreService:
             if not plan.valid:
                 raise APIError("validation_failed", details={"issues": [i.to_dict() for i in plan.issues]})
             pending = make_pending(
-                plan, now, user_request="overseer mode demo", source="cli", summary=summary,
+                plan, now, user_request="strictor mode demo", source="cli", summary=summary,
             )
             new = attach_pending(st, pending, now, pending["summary"], "cli")
             self.store.set_state(new)
@@ -458,7 +458,7 @@ class CoreService:
                 )
             if plan.requires_cooling:
                 pending = make_pending(
-                    plan, now, user_request="overseer reconfigure", source="reconfigure", summary=summary,
+                    plan, now, user_request="strictor reconfigure", source="reconfigure", summary=summary,
                 )
                 new = attach_pending(st, pending, now, pending["summary"], "reconfigure")
                 self.store.set_state(new)

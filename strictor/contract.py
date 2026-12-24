@@ -1,7 +1,7 @@
 """Versioned contract shared by the core service, the IPC transport and clients.
 
 Only JSON-serialisable dataclasses live here.  CLI and the future GUI import
-these types (see `stoic_overseer.api`) instead of reaching into core internals.
+these types (see `strictor.api`) instead of reaching into core internals.
 User-facing text is deliberately absent: results carry codes and parameters.
 """
 

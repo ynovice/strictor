@@ -18,8 +18,8 @@ ipc.token
 api_key*
 .env
 chat_history.json
-overseer.toml
-overseer.toml.sig
+strictor.toml
+strictor.toml.sig
 policy.json
 runtime.json
 pending.json

@@ -10,7 +10,7 @@ import ast
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent / "stoic_overseer"
+ROOT = Path(__file__).resolve().parent.parent / "strictor"
 CORE = ROOT / "core"
 
 # Top-level packages/modules core is allowed to import from outside `core`.
@@ -41,7 +41,7 @@ def test_core_does_not_import_adapters_or_ui():
         for level, module, names in _imports(path):
             top = module.split(".")[0]
             if level == 0:
-                if top == "stoic_overseer":
+                if top == "strictor":
                     raise AssertionError(f"{path.name}: absolute package import {module}")
                 assert top != "tkinter", f"{path.name}: core imports tkinter"
                 continue

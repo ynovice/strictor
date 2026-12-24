@@ -29,13 +29,13 @@ from ..runtime_win import (
     normalize_title,
 )
 
-log = logging.getLogger("stoic_overseer.monitor")
+log = logging.getLogger("strictor.monitor")
 
 VOLATILE_PROCESSES = BROWSER_PROCESSES
 CACHE_LIMIT = 500
 SESSION_GAP_DEFAULT = 300.0
 LEISURE_BORDERLINE_CONFIDENCE = 0.75
-# Windows that are almost always the console the user just opened to run `overseer status`;
+# Windows that are almost always the console the user just opened to run `strictor status`;
 # they are not a meaningful "last decision" for the status report.
 TERMINAL_PROCESSES = {
     "windowsterminal.exe", "wt.exe", "openconsole.exe", "conhost.exe", "cmd.exe",
@@ -109,7 +109,7 @@ class Monitor(threading.Thread):
         clock: Callable[[], float] = time.time,
         overlay_active: threading.Event | None = None,
     ):
-        super().__init__(name="stoic-overseer-monitor", daemon=True)
+        super().__init__(name="strictor-monitor", daemon=True)
         self.store = store
         self.usage = usage
         self.client = client

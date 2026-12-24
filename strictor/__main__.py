@@ -1,4 +1,4 @@
-"""Entry point: `python -m stoic_overseer` / `overseer.exe`."""
+"""Entry point: `python -m strictor` / `strictor.exe`."""
 
 from __future__ import annotations
 

@@ -302,7 +302,7 @@ def pending_summary(pending: dict[str, Any] | None) -> str:
 def pending_exists_message(pending: dict[str, Any], color: bool = False) -> str:
     text = (
         f"Уже есть отложенное изменение до {format_local_ts(float(pending['not_before_ts']))}: "
-        f"{pending_summary(pending)}. Сначала подтвердите его (overseer confirm) или отмените (overseer cancel)."
+        f"{pending_summary(pending)}. Сначала подтвердите его (strictor confirm) или отмените (strictor cancel)."
     )
     return styled_text(text, FIGMA_AMBER, color=color)
 
@@ -320,7 +320,7 @@ def pending_message(pending: dict[str, Any], lead: str, color: bool = False) -> 
         ),
         render_styled_line([(f"Суть: {pending_summary(pending)}", None)], color=color),
         render_styled_line(
-            [("Проверить: overseer pending · Подтвердить после паузы: overseer confirm (перепечатка цитаты) · Отменить: overseer cancel", None)],
+            [("Проверить: strictor pending · Подтвердить после паузы: strictor confirm (перепечатка цитаты) · Отменить: strictor cancel", None)],
             color=color,
         ),
     ]
@@ -332,7 +332,7 @@ def pending_created_message(pending: dict[str, Any], color: bool = False) -> str
         f"⏳ Послабление контроля отложено до {format_local_ts(float(pending['not_before_ts']))} "
         f"(охлаждение {format_cooldown_hours(float(pending['cooldown_hours']))})."
     )
-    hint = "Проверить: overseer pending · Подтвердить после паузы: overseer confirm (перепечатка цитаты) · Отменить: overseer cancel"
+    hint = "Проверить: strictor pending · Подтвердить после паузы: strictor confirm (перепечатка цитаты) · Отменить: strictor cancel"
     return "\n".join([
         render_styled_line([(head, FIGMA_AMBER), (" Правила пока не изменены.", None)], color=color),
         render_styled_line([(hint, None)], color=color),
@@ -355,9 +355,9 @@ def render_pending(pending: dict[str, Any] | None, now_ts: float | None = None, 
         lines.append([(f"Эффекты: {effects_text}", None)])
     if now_ts < not_before:
         lines.append([(f"Подтвердить можно после {format_local_ts(not_before)} (осталось {left}).", FIGMA_AMBER)])
-        lines.append([("Проверить: overseer pending · Подтвердить: overseer confirm (после паузы) · Отменить: overseer cancel", None)])
+        lines.append([("Проверить: strictor pending · Подтвердить: strictor confirm (после паузы) · Отменить: strictor cancel", None)])
     else:
-        lines.append([("Пауза истекла. Подтвердите изменение цитатой: overseer confirm · Отменить: overseer cancel", FIGMA_GREEN)])
+        lines.append([("Пауза истекла. Подтвердите изменение цитатой: strictor confirm · Отменить: strictor cancel", FIGMA_GREEN)])
     return _render_styled_lines(lines, base_fg=FIGMA_TEXT, bg=FIGMA_BG, color=color)
 
 
@@ -682,7 +682,7 @@ def decision_reason(decision: dict[str, Any] | None) -> str:
     if code == "offline_lock":
         return (
             f"DeepSeek API недоступен {p.get('outage_minutes', 0)} мин. Без проверки экрана контроль невозможен — "
-            "восстановите подключение к интернету или проверьте ключ (overseer key check)."
+            "восстановите подключение к интернету или проверьте ключ (strictor key check)."
         )
     if code == "own_ui":
         return "Собственный интерфейс не классифицируется."
@@ -692,9 +692,9 @@ def decision_reason(decision: dict[str, Any] | None) -> str:
 _STATUS_LIMIT_LABELS = (("gaming", "Games"), ("entertainment", "Entertainment"))
 _VERDICT_LABELS = {"allow": "permitted", "block": "prohibited", "skipped": "skipped"}
 
-# Figma palette for the CLI output templates (project "Overseer CLI").
-# Frame background is #000000; `overseer status` uses white body text, while
-# `overseer decision` uses #cccccc. Accents: red (#ff314e) for negative states,
+# Figma palette for the CLI output templates (project "Strictor CLI").
+# Frame background is #000000; `strictor status` uses white body text, while
+# `strictor decision` uses #cccccc. Accents: red (#ff314e) for negative states,
 # amber (#ffc107) for demo/skipped/pending, green (#03bb00) for positive states.
 FIGMA_BG = "#000000"
 FIGMA_TEXT = "#ffffff"
@@ -834,7 +834,7 @@ def compact_status_text(
     balance: dict[str, Any] | None = None,
     color: bool = False,
 ) -> str:
-    """`overseer status` output (Figma: Overseer CLI / overseer status).
+    """`strictor status` output (Figma: Strictor CLI / strictor status).
 
     With ``color=True`` the template is rendered with the Figma palette using
     24-bit ANSI sequences: white body text on black, the state/mode values and
@@ -863,7 +863,7 @@ def compact_status_text(
 
 
 def last_decision_text(view: StatusView, color: bool = False) -> str | None:
-    """`overseer decision` output (Figma: Overseer CLI / overseer decision).
+    """`strictor decision` output (Figma: Strictor CLI / strictor decision).
 
     With ``color=True`` the template is rendered with the Figma palette using
     24-bit ANSI sequences: #cccccc body text on black and a colored verdict
@@ -897,7 +897,7 @@ def last_decision_text(view: StatusView, color: bool = False) -> str | None:
 
 
 def mode_text(view: StatusView, color: bool = False) -> str:
-    """`overseer mode` (no arguments): current mode/control state and pending change."""
+    """`strictor mode` (no arguments): current mode/control state and pending change."""
     mode_value = "строгий" if view.mode == "strict" else "демо"
     control_value = "включён" if view.enabled else "выключен"
     lines: list[list[_StyledPart]] = [[
@@ -981,12 +981,12 @@ def api_key_status_parts(res: KeyCheckResult) -> list[_StyledPart]:
 
 
 def api_key_check_text(res: KeyCheckResult, color: bool = False) -> str:
-    """`overseer key check` line: valid key, balance (red when zero) and API availability."""
+    """`strictor key check` line: valid key, balance (red when zero) and API availability."""
     return render_styled_line(api_key_status_parts(res), color=color)
 
 
 def api_key_saved_text(res: KeyCheckResult, color: bool = False) -> str:
-    """`overseer key set` confirmation line: saved key and balance (red when zero)."""
+    """`strictor key set` confirmation line: saved key and balance (red when zero)."""
     bal_text = format_balance(res.balance)
     parts: list[_StyledPart] = [("API-ключ сохранён и проверен", FIGMA_GREEN)]
     if bal_text:
@@ -1003,16 +1003,16 @@ _DOCTOR_TAGS = {
 }
 
 
-def doctor_line(tag: str, text: str | list[_StyledPart], color: bool = False) -> str:
-    """`overseer doctor` line: colored ``[OK]/[WARN]/[FAIL]/[INFO]`` tag and body text."""
+def doctor_line(tag: str, text: str, color: bool = False) -> str:
+    """`strictor doctor` line (Figma: Strictor CLI / strictor doctor).
+
+    Only the status tag (``[OK]``/``[WARN]``/``[FAIL]``/``[INFO]``) is
+    highlighted; the text after the tag always stays neutral (unstyled).
+    """
     tag_text, tag_fg = _DOCTOR_TAGS[tag]
-    parts: list[_StyledPart] = [(text, None)] if isinstance(text, str) else list(text)
-    body = "".join(t for t, _ in parts)
     if not color:
-        return tag_text + body
-    return ansi_style(tag_text, tag_fg, FIGMA_BG) + "".join(
-        ansi_style(t, fg or FIGMA_TEXT, FIGMA_BG) for t, fg in parts if t
-    )
+        return tag_text + text
+    return ansi_style(tag_text, tag_fg, FIGMA_BG) + text
 
 
 def effect_kind_line(text: str, kind: str, color: bool = False) -> str:
@@ -1085,7 +1085,7 @@ def chat_reply_and_status(result: ChatResultView, color: bool = False) -> tuple[
                 FIGMA_GREEN, color=color,
             ))
         if runtime and runtime.get("enabled") is False:
-            lines.append(styled_text("Контроль выключен. Включить снова: overseer on.", FIGMA_AMBER, color=color))
+            lines.append(styled_text("Контроль выключен. Включить снова: strictor on.", FIGMA_AMBER, color=color))
         return reply, "\n".join(lines)
     if code == "applied":
         return reply, styled_text(f"✅ Применено сразу: {status_summary(p)}", FIGMA_GREEN, color=color)
@@ -1096,11 +1096,11 @@ def render_api_error(exc: APIError) -> str:
     code = exc.code
     d = exc.details or {}
     if code == "not_configured":
-        return "Stoic Overseer не настроен. Выполните overseer install (exe) или overseer setup."
+        return "Strictor не настроен. Выполните strictor install (exe) или strictor setup."
     if code == "no_pending":
         return "Сейчас нет изменений, ожидающих подтверждения."
     if code == "pending_mismatch":
-        return "Отложенное изменение уже изменилось. Повторите overseer confirm."
+        return "Отложенное изменение уже изменилось. Повторите strictor confirm."
     if code == "cooldown_active":
         nb = float(d.get("not_before_ts", 0))
         rem = float(d.get("remaining_seconds", 0))
@@ -1108,7 +1108,7 @@ def render_api_error(exc: APIError) -> str:
     if code == "pending_exists":
         return pending_exists_message(d.get("pending") or {})
     if code == "already_off":
-        return "Контроль уже выключен. Включить: overseer on."
+        return "Контроль уже выключен. Включить: strictor on."
     if code == "already_on":
         return "Контроль уже включён."
     if code == "already_strict":
@@ -1116,7 +1116,7 @@ def render_api_error(exc: APIError) -> str:
     if code == "already_demo":
         return "Уже демо-режим."
     if code == "invalid_mode":
-        return "Использование: overseer mode [strict|demo]"
+        return "Использование: strictor mode [strict|demo]"
     if code == "empty_key":
         return "Пустой API-ключ."
     if code == "key_rejected":

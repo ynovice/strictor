@@ -34,7 +34,7 @@ class IPCFailure(Exception):
 
 def pipe_address(data_dir: str | os.PathLike[str]) -> str:
     h = hashlib.sha256(str(Path(data_dir).resolve()).lower().encode("utf-8")).hexdigest()[:20]
-    return r"\\.\pipe\stoic_overseer_" + h
+    return r"\\.\pipe\strictor_" + h
 
 
 def read_token(data_dir: str | os.PathLike[str]) -> bytes:

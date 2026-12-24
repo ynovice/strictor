@@ -1,7 +1,7 @@
 """Sign SHA256SUMS.txt with the Ed25519 release key from ED25519_PRIVATE_KEY_HEX.
 
 Usage (CI):  python scripts/sign_release.py dist/SHA256SUMS.txt dist/SHA256SUMS.txt.sig
-The matching public key (hex) must be embedded in stoic_overseer/updater.py as
+The matching public key (hex) must be embedded in strictor/updater.py as
 RELEASE_PUBLIC_KEY_HEX before building the release.
 """
 

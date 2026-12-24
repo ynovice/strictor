@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import time
 
-from stoic_overseer import cli, confirm as confirm_mod
-from stoic_overseer.contract import ChangeResult, PendingView
+from strictor import cli, confirm as confirm_mod
+from strictor.contract import ChangeResult, PendingView
 
 
 class FakeConfirmClient:
@@ -88,10 +88,10 @@ def test_real_agent_confirm_flow_without_server_side_challenge(tmp_path, monkeyp
     import threading
     import time as _time
 
-    from stoic_overseer.agent import Agent
-    from stoic_overseer.client import CoreClient
-    from stoic_overseer.config import default_config
-    from stoic_overseer.store import StateStore, default_policy, default_runtime
+    from strictor.agent import Agent
+    from strictor.client import CoreClient
+    from strictor.config import default_config
+    from strictor.store import StateStore, default_policy, default_runtime
     from test_agent import DummyMonitor, FakeClient
 
     store = StateStore(tmp_path)

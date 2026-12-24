@@ -12,7 +12,7 @@ import ctypes.wintypes as wt
 import os
 
 IS_WINDOWS = os.name == "nt"
-_ENTROPY = b"stoic-overseer.v1.local-secret"
+_ENTROPY = b"strictor.v1.local-secret"
 _CRYPTPROTECT_UI_FORBIDDEN = 0x01
 
 if IS_WINDOWS:
@@ -44,7 +44,7 @@ if IS_WINDOWS:
         ent, _ent_buf = _blob(_ENTROPY)
         out = _DATA_BLOB()
         ok = _crypt32.CryptProtectData(
-            ctypes.byref(src), "StoicOverseer", ctypes.byref(ent), None, None,
+            ctypes.byref(src), "Strictor", ctypes.byref(ent), None, None,
             _CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(out),
         )
         if not ok:

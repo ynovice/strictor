@@ -1,4 +1,4 @@
-from stoic_overseer.deepseek import DeepSeekClient, format_balance
+from strictor.deepseek import DeepSeekClient, format_balance
 
 
 def _client_with_infos(infos):

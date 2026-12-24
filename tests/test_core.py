@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from stoic_overseer import confirm as confirm_mod
-from stoic_overseer.classifier import Verdict
-from stoic_overseer.config import ConfigError, default_config, dump_toml, parse_toml, validate_config
-from stoic_overseer.policy import (
+from strictor import confirm as confirm_mod
+from strictor.classifier import Verdict
+from strictor.config import ConfigError, default_config, dump_toml, parse_toml, validate_config
+from strictor.policy import (
     PolicyError,
     apply_plan,
     attach_pending,
@@ -21,8 +21,8 @@ from stoic_overseer.policy import (
     validate_ops,
     validate_policy_structure,
 )
-from stoic_overseer.store import IntegrityError, State, StateStore, default_policy, default_runtime
-from stoic_overseer.usage import UsageStore
+from strictor.store import IntegrityError, State, StateStore, default_policy, default_runtime
+from strictor.usage import UsageStore
 
 
 def ts(y, m, d, hh=0, mm=0):
@@ -74,9 +74,9 @@ def test_setup_signed_load_and_tamper(tmp_path):
 
 def test_toml_tamper_detected(tmp_path):
     make_store(tmp_path)
-    text = (tmp_path / "overseer.toml").read_text(encoding="utf-8")
+    text = (tmp_path / "strictor.toml").read_text(encoding="utf-8")
     text = text.replace("idle_threshold_seconds = 90", "idle_threshold_seconds = 600")
-    (tmp_path / "overseer.toml").write_text(text, encoding="utf-8")
+    (tmp_path / "strictor.toml").write_text(text, encoding="utf-8")
     with pytest.raises(IntegrityError):
         StateStore(tmp_path).load()
 
@@ -456,14 +456,14 @@ def test_quote_normalization_and_confirm_flow(monkeypatch):
     answers = iter(["a", "b"])
     assert confirm_mod.quote_confirm_local("x", cfg, input_fn=lambda _p: next(answers), print_fn=lambda _s: None, max_attempts=2) is False
     # all quotes in bank are usable with default length bounds
-    from stoic_overseer.content import QUOTES, pick_quote
+    from strictor.content import QUOTES, pick_quote
 
     q = pick_quote(cfg["confirmation"]["quote_min_chars"], cfg["confirmation"]["quote_max_chars"])
     assert any(q["text"] == x["text"] for x in QUOTES)
 
 
 def test_setup_wizard_paths(tmp_path):
-    from stoic_overseer.setup_wizard import parse_days_spec, run_setup
+    from strictor.setup_wizard import parse_days_spec, run_setup
 
     assert parse_days_spec("1-5", []) == [0, 1, 2, 3, 4]
     assert parse_days_spec("6-7", []) == [5, 6]

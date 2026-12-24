@@ -32,7 +32,7 @@ DEFAULT_TRUSTED_PROCESSES = [
 
 DEFAULT_API_BASE_URL = "https://api.deepseek.com"
 DEFAULT_API_MODEL = "deepseek-flash"
-DEFAULT_UPDATE_REPO = "your-github-username/stoic-overseer"
+DEFAULT_UPDATE_REPO = "your-github-username/strictor"
 
 # direction:
 #   up_tight         — increasing the value tightens control
@@ -222,7 +222,7 @@ def _fmt_toml_value(v: Any) -> str:
 
 
 def dump_toml(cfg: dict[str, Any]) -> str:
-    lines: list[str] = ["# Stoic Overseer configuration (signed; edit via `overseer reconfigure`).", ""]
+    lines: list[str] = ["# Strictor configuration (signed; edit via `strictor reconfigure`).", ""]
     for sec in CONFIG_SECTIONS:
         lines.append(f"[{sec}]")
         keys = [k for k in CONFIG_SCHEMA if k.startswith(sec + ".")]

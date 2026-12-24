@@ -44,8 +44,8 @@ class ConfigStoreError(Exception):
 
 
 class StateStore:
-    CONFIG_FILE = "overseer.toml"
-    CONFIG_SIG = "overseer.toml.sig"
+    CONFIG_FILE = "strictor.toml"
+    CONFIG_SIG = "strictor.toml.sig"
     POLICY_FILE = "policy.json"
     RUNTIME_FILE = "runtime.json"
     PENDING_FILE = "pending.json"

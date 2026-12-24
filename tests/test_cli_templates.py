@@ -1,10 +1,10 @@
-"""Output templates for `overseer status` and `overseer decision` (Figma: Overseer CLI)."""
+"""Output templates for `strictor status` and `strictor decision` (Figma: Strictor CLI)."""
 
 from __future__ import annotations
 
-from stoic_overseer import cli
-from stoic_overseer.contract import APIError, KeyCheckResult, MonitorStatus, StatusView
-from stoic_overseer.presentation import compact_status_text, last_decision_text
+from strictor import cli
+from strictor.contract import APIError, KeyCheckResult, MonitorStatus, StatusView
+from strictor.presentation import compact_status_text, last_decision_text
 
 STATUS_TEMPLATE = """State: off.
 Mode: demo.

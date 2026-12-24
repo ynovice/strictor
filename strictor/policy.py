@@ -1,4 +1,4 @@
-"""Compatibility shim: core policy lives in `stoic_overseer.core.policy`."""
+"""Compatibility shim: core policy lives in `strictor.core.policy`."""
 from .core.policy import *  # noqa: F401,F403
 from .core.timeutil import *  # noqa: F401,F403
 from .core.validators import *  # noqa: F401,F403

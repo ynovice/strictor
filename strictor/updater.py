@@ -1,4 +1,4 @@
-"""Self-update from GitHub Releases (`overseer update`)."""
+"""Self-update from GitHub Releases (`strictor update`)."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from .sysops import run_as_admin
 # SHA256SUMS.txt must have a valid detached signature asset SHA256SUMS.txt.sig.
 RELEASE_PUBLIC_KEY_HEX = ""
 
-USER_AGENT = "StoicOverseer-Updater/1.0"
+USER_AGENT = "Strictor-Updater/1.0"
 
 
 class UpdateError(Exception):
@@ -100,7 +100,7 @@ def verify_ed25519(data: bytes, signature: bytes, public_key_hex: str) -> bool:
 
 def pick_assets(release: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None]:
     assets = release.get("assets") or []
-    exe = next((a for a in assets if str(a.get("name", "")).lower() == "overseer.exe"), None)
+    exe = next((a for a in assets if str(a.get("name", "")).lower() == "strictor.exe"), None)
     if exe is None:
         exe = next((a for a in assets if str(a.get("name", "")).lower().endswith(".exe")), None)
     sums = next((a for a in assets if str(a.get("name", "")).lower() == "sha256sums.txt"), None)
@@ -120,7 +120,7 @@ def run_update_cli(
         cfg = load_state_snapshot(data_dir).config
     except Exception as exc:  # noqa: BLE001
         if getattr(exc, "code", None) == "not_configured":
-            print_fn("Stoic Overseer не настроен. Сначала выполните overseer install / setup.")
+            print_fn("Strictor не настроен. Сначала выполните strictor install / setup.")
         else:
             print_fn(f"Ошибка конфигурации: {exc}")
         return 1
@@ -155,7 +155,7 @@ def run_update_cli(
         print_fn("  " + line)
     print_fn("")
     if exe_asset is None or sums_asset is None:
-        print_fn("В релизе отсутствуют необходимые файлы (overseer.exe / SHA256SUMS.txt).")
+        print_fn("В релизе отсутствуют необходимые файлы (strictor.exe / SHA256SUMS.txt).")
         return 1
     if RELEASE_PUBLIC_KEY_HEX and sig_asset is None:
         print_fn("В релизе отсутствует подпись SHA256SUMS.txt.sig, а в программе задан публичный ключ. Обновление отклонено.")
@@ -166,7 +166,7 @@ def run_update_cli(
     if not quote_confirm_local("Для установки обновления перепечатайте цитату:", cfg, input_fn=input_fn, print_fn=print_fn):
         print_fn("Обновление отменено. Установленная версия не изменена.")
         return 1
-    tmp_dir = Path(tempfile.gettempdir()) / f"stoic-overseer-update-{os.getpid()}"
+    tmp_dir = Path(tempfile.gettempdir()) / f"strictor-update-{os.getpid()}"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     try:
         print_fn("Скачивание SHA256SUMS.txt...")
@@ -179,9 +179,9 @@ def run_update_cli(
             print_fn("Проверка подписи релиза... OK")
         checks = parse_checksums(sums_bytes.decode("utf-8", "replace"))
         asset_name = str(exe_asset["name"])
-        expected = checks.get(asset_name.lower()) or checks.get("overseer.exe")
+        expected = checks.get(asset_name.lower()) or checks.get("strictor.exe")
         if not expected:
-            print_fn("В SHA256SUMS.txt нет хэша для overseer.exe. Обновление отклонено.")
+            print_fn("В SHA256SUMS.txt нет хэша для strictor.exe. Обновление отклонено.")
             return 1
         print_fn(f"Скачивание {asset_name}...")
         exe_bytes = _http_get(str(exe_asset["browser_download_url"]), timeout=120.0)
@@ -190,7 +190,7 @@ def run_update_cli(
             print_fn("Проверка SHA-256 НЕ ПРОЙДЕНА. Обновление отклонено.")
             return 1
         print_fn("Проверка SHA-256... OK")
-        downloaded = tmp_dir / "overseer.exe"
+        downloaded = tmp_dir / "strictor.exe"
         downloaded.write_bytes(exe_bytes)
     except UpdateError as exc:
         print_fn(f"Ошибка загрузки: {exc}")
@@ -200,7 +200,7 @@ def run_update_cli(
     if not getattr(sys, "frozen", False):
         print_fn("Автоустановка доступна только в exe-сборке. Скачанный файл проверен и сохранён:")
         print_fn(f"  {downloaded}")
-        print_fn("Запустите его вручную: overseer.exe install")
+        print_fn("Запустите его вручную: strictor.exe install")
         return 0
     print_fn("Запрашиваю права администратора (UAC) и запускаю установщик обновления...")
     data_arg = data_dir if data_dir else default_prod_data_dir()
@@ -209,5 +209,5 @@ def run_update_cli(
     if not run_as_admin(str(downloaded), params):
         print_fn("Повышение прав отклонено. Обновление отменено, установленная версия не изменена.")
         return 1
-    print_fn("Установщик обновления запущен в отдельном окне. Дождитесь завершения и проверьте: overseer --version")
+    print_fn("Установщик обновления запущен в отдельном окне. Дождитесь завершения и проверьте: strictor --version")
     return 0

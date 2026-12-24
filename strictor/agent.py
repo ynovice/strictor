@@ -58,7 +58,7 @@ from .runtime_win import (
     terminate_process_tree,
 )
 
-log = logging.getLogger("stoic_overseer.agent")
+log = logging.getLogger("strictor.agent")
 
 
 def _jsonable(result: Any) -> Any:
@@ -122,7 +122,7 @@ class Agent:
         set_dpi_awareness()
         self.root = tk.Tk()
         self.root.withdraw()
-        self.root.title("Stoic Overseer — agent")
+        self.root.title("Strictor — agent")
         self.root.protocol("WM_DELETE_WINDOW", lambda: None)
         self.root.report_callback_exception = lambda *a: log.error("Tk callback error", exc_info=a)  # type: ignore[assignment]
         self.root.after(50, self._poll_ui)
@@ -353,7 +353,7 @@ class Agent:
     # ----------------------------------------------------------------- IPC
     def _start_ipc(self) -> None:
         self._listener = make_listener(self.data_dir)
-        self._ipc_thread = threading.Thread(target=self._ipc_accept_loop, name="stoic-overseer-ipc", daemon=True)
+        self._ipc_thread = threading.Thread(target=self._ipc_accept_loop, name="strictor-ipc", daemon=True)
         self._ipc_thread.start()
 
     def _ipc_accept_loop(self) -> None:
@@ -513,8 +513,8 @@ def run_agent_process(data_dir: Path, debug: bool = False) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Dedicated daemon entry point (future separate binary / `python -m stoic_overseer.agent`)."""
-    parser = argparse.ArgumentParser(prog="stoic-overseer-agent", description="Stoic Overseer background daemon")
+    """Dedicated daemon entry point (future separate binary / `python -m strictor.agent`)."""
+    parser = argparse.ArgumentParser(prog="strictor-agent", description="Strictor background daemon")
     parser.add_argument("--data-dir", required=True, help="Data directory")
     parser.add_argument("--debug", action="store_true")
     args = parser.parse_args(argv)

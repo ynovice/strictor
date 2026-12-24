@@ -1,4 +1,4 @@
-"""Interactive first-run setup wizard (`overseer setup`)."""
+"""Interactive first-run setup wizard (`strictor setup`)."""
 
 from __future__ import annotations
 
@@ -84,7 +84,7 @@ def parse_days_spec(text: str, default: list[int] | None = None) -> list[int]:
 
 
 def _edit_in_editor(path: Path) -> None:
-    editor = os.environ.get("STOIC_OVERSEER_EDITOR") or os.environ.get("EDITOR") or "notepad.exe"
+    editor = os.environ.get("STRICTOR_EDITOR") or os.environ.get("EDITOR") or "notepad.exe"
     try:
         subprocess.call([editor, str(path)])
     except Exception:
@@ -104,13 +104,13 @@ def run_setup(
     data_dir = Path(data_dir)
     try:
         if is_configured(data_dir):
-            print_fn("Stoic Overseer уже настроен. Для изменения параметров используйте overseer reconfigure или чат правил.")
+            print_fn("Strictor уже настроен. Для изменения параметров используйте strictor reconfigure или чат правил.")
             return False
     except Exception:  # noqa: BLE001
         pass
 
     print_fn("")
-    print_fn("STOIC OVERSEER · первичная настройка")
+    print_fn("STRICTOR · первичная настройка")
     print_fn("=" * 42)
     print_fn("Мастер создаст подписанную конфигурацию и запустит демо-режим.")
     print_fn("")
@@ -248,7 +248,7 @@ def run_setup(
 
     # 5. Advanced technical parameters (optional) -----------------------------
     if edit_advanced:
-        draft = data_dir / "overseer.setup-draft.toml"
+        draft = data_dir / "strictor.setup-draft.toml"
         draft.write_text(dump_toml(cfg), encoding="utf-8")
         print_fn("")
         print_fn(f"Открываю черновик конфигурации: {draft}")
@@ -297,9 +297,9 @@ def run_setup(
     )
     print_fn("")
     print_fn("Дальше:")
-    print_fn("  overseer status          — состояние контроля")
-    print_fn("  overseer chat            — правила и настройки через ИИ")
-    print_fn("  overseer off / on        — мастер-выключатель в демо-режиме")
-    print_fn("  overseer mode strict     — перейти к строгому контролю, когда всё проверено")
+    print_fn("  strictor status          — состояние контроля")
+    print_fn("  strictor chat            — правила и настройки через ИИ")
+    print_fn("  strictor off / on        — мастер-выключатель в демо-режиме")
+    print_fn("  strictor mode strict     — перейти к строгому контролю, когда всё проверено")
     print_fn("")
     return True

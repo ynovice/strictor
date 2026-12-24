@@ -1,4 +1,4 @@
-"""Fullscreen stoppage overlay (the only graphical element of Stoic Overseer)."""
+"""Fullscreen stoppage overlay (the only graphical element of Strictor)."""
 
 from __future__ import annotations
 
@@ -191,7 +191,7 @@ class OverlayController:
 
         top = tk.Frame(frame, bg=BG)
         top.pack(fill="x", padx=padx, pady=(top_pad, 0))
-        kicker = "STOIC OVERSEER  /  СВЯЗЬ С ИИ НАРУШЕНА" if self._offline else "STOIC OVERSEER  /  МОМЕНТ ЯСНОСТИ"
+        kicker = "STRICTOR  /  СВЯЗЬ С ИИ НАРУШЕНА" if self._offline else "STRICTOR  /  МОМЕНТ ЯСНОСТИ"
         tk.Label(top, text=kicker, font=("Segoe UI", -max(11, int(H * 0.0125)), "bold"), fg=GOLD, bg=BG, anchor="w", justify="left").pack(anchor="w")
 
         win_info = self.req.get("window") or {}
@@ -257,7 +257,7 @@ class OverlayController:
         self._buttons = {"kill": b_primary if self._default_action == "kill" else b_secondary,
                          "minimize": b_secondary if self._default_action == "kill" else b_primary}
         footer = tk.Label(
-            frame, text=f"Нарушение зафиксировано · {datetime.now().strftime('%d.%m.%Y %H:%M')} · Stoic Overseer",
+            frame, text=f"Нарушение зафиксировано · {datetime.now().strftime('%d.%m.%Y %H:%M')} · Strictor",
             font=("Segoe UI", -max(10, int(H * 0.0115))), fg=DIM, bg=BG, anchor="w",
         )
         footer.place(x=padx, rely=1.0, y=-int(H * 0.028), anchor="sw")

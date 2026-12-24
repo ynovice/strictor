@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from stoic_overseer import cli
-from stoic_overseer.contract import (
+from strictor import cli
+from strictor.contract import (
     ChatResultView,
     KeyCheckResult,
     MonitorStatus,
@@ -13,7 +13,7 @@ from stoic_overseer.contract import (
     StatsView,
     StatusView,
 )
-from stoic_overseer.presentation import (
+from strictor.presentation import (
     FIGMA_AMBER,
     FIGMA_BG,
     FIGMA_GREEN,
@@ -367,7 +367,7 @@ def test_pending_colors_waiting_amber_and_ready_green():
     ready = make_pending(not_before=now - 1, now_ts=now)
     out_ready = render_pending(ready, now, color=True)
     assert strip_ansi(out_ready) == render_pending(ready, now)
-    assert "\x1b[38;2;3;187;0mПауза истекла. Подтвердите изменение цитатой: overseer confirm · Отменить: overseer cancel\x1b[0m" in out_ready
+    assert "\x1b[38;2;3;187;0mПауза истекла. Подтвердите изменение цитатой: strictor confirm · Отменить: strictor cancel\x1b[0m" in out_ready
 
 
 def test_pending_absent_is_muted():
@@ -456,21 +456,113 @@ def test_doctor_line_colors_tags():
     assert doctor_line("FAIL", "Плохо") == "[FAIL] Плохо"
     assert doctor_line("INFO", "Заметка") == "[INFO] Заметка"
     assert doctor_line("OK", "Всё хорошо", color=True) == (
-        "\x1b[48;2;0;0;0m\x1b[38;2;3;187;0m[OK]   \x1b[0m"
-        "\x1b[48;2;0;0;0m\x1b[38;2;255;255;255mВсё хорошо\x1b[0m"
+        "\x1b[48;2;0;0;0m\x1b[38;2;3;187;0m[OK]   \x1b[0mВсё хорошо"
     )
     assert "\x1b[38;2;255;193;7m[WARN] \x1b[0m" in doctor_line("WARN", "x", color=True)
     assert "\x1b[38;2;255;49;78m[FAIL] \x1b[0m" in doctor_line("FAIL", "x", color=True)
     assert "\x1b[38;2;204;204;204m[INFO] \x1b[0m" in doctor_line("INFO", "x", color=True)
 
 
-def test_doctor_line_accepts_colored_parts():
-    zero = KeyCheckResult(balance=_balance("0.00"), available=True)
-    from stoic_overseer.presentation import api_key_status_parts
+def test_doctor_line_body_always_neutral():
+    for tag in ("OK", "WARN", "FAIL", "INFO"):
+        out = doctor_line(tag, "Body text.", color=True)
+        assert out.endswith("\x1b[0mBody text.")
+        # Only the tag is styled: the body has no foreground/background color codes.
+        body = out.split("\x1b[0m", 1)[1]
+        assert body == "Body text."
+        assert "\x1b[" not in body
+        assert FIGMA_TEXT not in out
 
-    out = doctor_line("OK", api_key_status_parts(zero), color=True)
-    assert strip_ansi(out) == "[OK]   API-ключ действителен. Баланс: 0.00 CNY. API доступен."
-    assert "\x1b[38;2;255;49;78m0.00 CNY\x1b[0m" in out
+
+DOCTOR_TEMPLATE = """STRICTOR · v{version}
+[OK]   Configuration and signatures are valid.
+[OK]   Background agent is responding.
+[OK]   Scheduled task "Strictor Agent" is registered.
+[OK]   Scheduled task "Strictor Watchdog" is registered.
+[OK]   AI API key is valid."""
+
+
+def _doctor_fakes(monkeypatch, *, alive=True, tasks_registered=True, available=True):
+    from types import SimpleNamespace
+
+    class FakeClient:
+        def ping(self, timeout=1.0):
+            return alive
+
+        def check_api_key(self, timeout=30):
+            return KeyCheckResult(balance=_balance("12.50"), available=available)
+
+    monkeypatch.setattr(cli, "load_state_snapshot", lambda _d: SimpleNamespace(runtime={"mode": "demo", "enabled": True}))
+    monkeypatch.setattr(cli, "_make_client", lambda _d: FakeClient())
+    monkeypatch.setattr(cli, "_task_registered", lambda _t: tasks_registered)
+    monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
+
+
+def test_cli_doctor_matches_figma_design(tmp_path, monkeypatch, capsys):
+    from strictor import __version__
+
+    _doctor_fakes(monkeypatch)
+    monkeypatch.setattr(cli, "_colors_enabled", lambda *_a: False)
+    assert cli.main(["--data-dir", str(tmp_path), "doctor"]) == 0
+    expected = DOCTOR_TEMPLATE.format(version=__version__)
+    assert capsys.readouterr().out == expected + "\n"
+
+    monkeypatch.setattr(cli, "_colors_enabled", lambda *_a: True)
+    assert cli.main(["--data-dir", str(tmp_path), "doctor"]) == 0
+    out = capsys.readouterr().out
+    assert strip_ansi(out) == expected + "\n"
+    # Only the [OK] tags are highlighted (green #03bb00 on black); header and body text are neutral.
+    assert out.startswith(expected.split("\n")[0] + "\n")
+    ok_line = "\x1b[48;2;0;0;0m\x1b[38;2;3;187;0m[OK]   \x1b[0mConfiguration and signatures are valid."
+    assert "\n" + ok_line + "\n" in out
+    assert out.count("\x1b[38;2;3;187;0m[OK]   \x1b[0m") == 5
+    assert out.count("\x1b[") == 5 * 3  # each line styles only its 7-char tag
+    assert "\x1b[38;2;204;204;204m" not in out
+    assert "\x1b[38;2;255;255;255m" not in out
+
+
+def test_cli_doctor_colors_failures_and_warnings(tmp_path, monkeypatch, capsys):
+    from strictor.contract import APIError
+    from strictor.ipc import IPCFailure
+
+    def not_configured(_d):
+        raise APIError("not_configured")
+
+    class FakeClient:
+        def ping(self, timeout=1.0):
+            return False
+
+        def version(self, timeout=1.0):
+            raise IPCFailure("pipe busy")
+
+    monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(cli, "load_state_snapshot", not_configured)
+    monkeypatch.setattr(cli, "_make_client", lambda _d: FakeClient())
+    monkeypatch.setattr(cli, "_task_registered", lambda _t: False)
+    monkeypatch.setattr(cli, "_colors_enabled", lambda *_a: True)
+    assert cli.main(["--data-dir", str(tmp_path), "doctor"]) == 1
+    out = capsys.readouterr().out
+    plain = strip_ansi(out)
+    assert "[FAIL] Configuration not found — run strictor setup / install." in plain
+    assert "[FAIL] Background agent is not responding (strictor on / reboot / strictor doctor)." in plain
+    assert "       Reason: pipe busy" in plain
+    assert '[WARN] Scheduled task "Strictor Agent" is not found (normal when running from source).' in plain
+    assert "\x1b[38;2;255;49;78m[FAIL] \x1b[0m" in out
+    assert "\x1b[38;2;255;193;7m[WARN] \x1b[0m" in out
+    assert "\x1b[48;2;0;0;0m\x1b[38;2;255;49;78m[FAIL] \x1b[0mConfiguration not found — run strictor setup / install.\n" in out
+    assert "\n       Reason: pipe busy\n" in out
+    assert "\x1b[38;2;204;204;204m" not in out
+    assert "\x1b[38;2;255;255;255m" not in out
+
+
+def test_cli_doctor_api_key_unavailable_is_fail(tmp_path, monkeypatch, capsys):
+    _doctor_fakes(monkeypatch, available=False)
+    monkeypatch.setattr(cli, "_colors_enabled", lambda *_a: True)
+    assert cli.main(["--data-dir", str(tmp_path), "doctor"]) == 0
+    out = capsys.readouterr().out
+    plain = strip_ansi(out)
+    assert "[FAIL] AI API key is valid, but the API is unavailable (check the balance)." in plain
+    assert "\x1b[38;2;255;49;78m[FAIL] \x1b[0m" in out
 
 
 def test_effect_kind_line_colors_by_kind():
@@ -541,6 +633,6 @@ def test_chat_status_colors_applied_pending_rejected():
 
 
 def pending_created_plain(pending: dict) -> str:
-    from stoic_overseer.presentation import pending_created_message
+    from strictor.presentation import pending_created_message
 
     return pending_created_message(pending)

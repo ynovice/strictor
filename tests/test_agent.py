@@ -3,12 +3,12 @@ import time
 
 import pytest
 
-from stoic_overseer.agent import Agent
-from stoic_overseer.client import CoreClient
-from stoic_overseer.config import default_config
-from stoic_overseer.contract import APIError
-from stoic_overseer.deepseek import DeepSeekError
-from stoic_overseer.presentation import (
+from strictor.agent import Agent
+from strictor.client import CoreClient
+from strictor.config import default_config
+from strictor.contract import APIError
+from strictor.deepseek import DeepSeekError
+from strictor.presentation import (
     chat_reply_and_status,
     compact_status_text,
     last_decision_text,
@@ -16,7 +16,7 @@ from stoic_overseer.presentation import (
     render_api_error,
     render_pending,
 )
-from stoic_overseer.store import StateStore, default_policy, default_runtime
+from strictor.store import StateStore, default_policy, default_runtime
 
 
 class FakeClient:
@@ -183,7 +183,7 @@ def test_status_shows_last_non_terminal_decision_not_the_terminal(demo):
 
 
 def test_browser_kill_closes_tab_only_and_falls_back_to_minimize(demo, monkeypatch):
-    import stoic_overseer.agent as agent_mod
+    import strictor.agent as agent_mod
 
     calls = []
     agent = demo.agent
@@ -457,7 +457,7 @@ def test_demo_strict_mode_switch_and_pending_warning(strict):
 
 
 def test_status_over_ipc_with_usage_history_is_json_serialisable(demo):
-    """Regression: real usage history used to break `overseer status` with 'ipc request failed'."""
+    """Regression: real usage history used to break `strictor status` with 'ipc request failed'."""
     old_ts = time.time() - 86400
     demo.agent.usage.add_usage("gaming", 600, old_ts)
     view = demo.client.status()

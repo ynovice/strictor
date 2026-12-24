@@ -3,10 +3,10 @@ import hashlib
 
 import pytest
 
-from stoic_overseer import cli, confirm as confirm_mod, installer, updater
-from stoic_overseer.config import default_config, dump_toml, parse_toml, validate_config
-from stoic_overseer.core import CoreService
-from stoic_overseer.store import StateStore, default_policy, default_runtime
+from strictor import cli, confirm as confirm_mod, installer, updater
+from strictor.config import default_config, dump_toml, parse_toml, validate_config
+from strictor.core import CoreService
+from strictor.store import StateStore, default_policy, default_runtime
 
 
 def setup_dir(tmp_path, *, mode="demo"):
@@ -23,8 +23,8 @@ def test_version_compare_and_checksum_parse():
     assert updater.is_newer("v1.10.0", "1.9.9")
     assert not updater.is_newer("1.0.0", "1.0.0")
     assert not updater.is_newer("0.9.9", "1.0.0")
-    parsed = updater.parse_checksums("aa" * 32 + "  overseer.exe\n" + "bb" * 32 + " *SHA256SUMS.txt\n")
-    assert parsed["overseer.exe"] == "aa" * 32 and parsed["sha256sums.txt"] == "bb" * 32
+    parsed = updater.parse_checksums("aa" * 32 + "  strictor.exe\n" + "bb" * 32 + " *SHA256SUMS.txt\n")
+    assert parsed["strictor.exe"] == "aa" * 32 and parsed["sha256sums.txt"] == "bb" * 32
 
 
 def test_ed25519_signature_verification():
@@ -33,7 +33,7 @@ def test_ed25519_signature_verification():
 
     priv = Ed25519PrivateKey.generate()
     pub = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
-    data = b"deadbeef  overseer.exe\n"
+    data = b"deadbeef  strictor.exe\n"
     sig = priv.sign(data)
     assert updater.verify_ed25519(data, sig, pub) is True
     assert updater.verify_ed25519(data + b"x", sig, pub) is False
@@ -42,7 +42,7 @@ def test_ed25519_signature_verification():
 
 def _release(version="9.9.9", with_sig=False):
     assets = [
-        {"name": "overseer.exe", "browser_download_url": "https://example.test/overseer.exe", "size": 2048},
+        {"name": "strictor.exe", "browser_download_url": "https://example.test/strictor.exe", "size": 2048},
         {"name": "SHA256SUMS.txt", "browser_download_url": "https://example.test/SHA256SUMS.txt", "size": 80},
     ]
     if with_sig:
@@ -65,14 +65,14 @@ def test_update_check_only_shows_notes(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(updater, "_http_get", lambda *a, **kw: called.append(1))
     assert updater.run_update_cli(tmp_path, check_only=True) == 0
     out = capsys.readouterr().out
-    assert "Доступна новая версия: 9.9.9" in out and "новое правило" in out and "Файл: overseer.exe" in out
+    assert "Доступна новая версия: 9.9.9" in out and "новое правило" in out and "Файл: strictor.exe" in out
     assert called == []
 
 
 def test_update_download_verifies_sha_and_cancels(tmp_path, monkeypatch, capsys):
     store = setup_dir(tmp_path)
-    exe_bytes = b"NEW-OVERSEER-EXE-CONTENT"
-    sums = hashlib.sha256(exe_bytes).hexdigest() + "  overseer.exe\n"
+    exe_bytes = b"NEW-STRICTOR-EXE-CONTENT"
+    sums = hashlib.sha256(exe_bytes).hexdigest() + "  strictor.exe\n"
     monkeypatch.setattr(updater, "fetch_latest_release", lambda repo, **kw: _release("9.9.9"))
     monkeypatch.setattr(updater, "_http_get", lambda url, **kw: sums.encode() if "SHA256SUMS" in url else exe_bytes)
     # cancel confirmation -> nothing downloaded
@@ -86,9 +86,9 @@ def test_update_download_verifies_sha_and_cancels(tmp_path, monkeypatch, capsys)
     out = capsys.readouterr().out
     assert "Проверка SHA-256... OK" in out and "Автоустановка доступна только в exe-сборке" in out
     # mismatch -> rejected
-    monkeypatch.setattr(updater, "_http_get", lambda url, **kw: sums.replace("  overseer", "  other").encode() if "SHA256SUMS" in url else exe_bytes)
-    # make the checksum still present but wrong for overseer.exe
-    wrong = "0" * 64 + "  overseer.exe\n"
+    monkeypatch.setattr(updater, "_http_get", lambda url, **kw: sums.replace("  strictor", "  other").encode() if "SHA256SUMS" in url else exe_bytes)
+    # make the checksum still present but wrong for strictor.exe
+    wrong = "0" * 64 + "  strictor.exe\n"
     monkeypatch.setattr(updater, "_http_get", lambda url, **kw: wrong.encode() if "SHA256SUMS" in url else exe_bytes)
     assert updater.run_update_cli(tmp_path) == 1
     out = capsys.readouterr().out
@@ -103,7 +103,7 @@ def test_update_ed25519_required_when_key_configured(tmp_path, monkeypatch, caps
     priv = Ed25519PrivateKey.generate()
     pub = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
     exe_bytes = b"EXE"
-    sums = (hashlib.sha256(exe_bytes).hexdigest() + "  overseer.exe\n").encode()
+    sums = (hashlib.sha256(exe_bytes).hexdigest() + "  strictor.exe\n").encode()
     bad_sig = b"0" * 64
     monkeypatch.setattr(updater, "RELEASE_PUBLIC_KEY_HEX", pub)
     monkeypatch.setattr(updater, "fetch_latest_release", lambda repo, **kw: _release("9.9.9", with_sig=True))
@@ -119,12 +119,12 @@ def test_update_ed25519_required_when_key_configured(tmp_path, monkeypatch, caps
 
 
 def test_installer_helpers_content(tmp_path):
-    exe = tmp_path / "overseer.exe"
+    exe = tmp_path / "strictor.exe"
     data = tmp_path / "data"
     vbs = installer.vbs_content(exe, data)
     assert "_agent" in vbs and str(exe) in vbs and str(data) in vbs
     assert installer.shim_content(exe).startswith("@echo off")
-    assert "overseer.exe" in installer.shim_content(exe)
+    assert "strictor.exe" in installer.shim_content(exe)
 
 
 # --------------------------------------------------------------------------- reconfigure
@@ -266,7 +266,7 @@ def test_launcher_installed_copy_shows_status(tmp_path, monkeypatch, capsys):
     store = setup_dir(tmp_path, mode="demo")
     install_dir = tmp_path / "fake-install"
     install_dir.mkdir()
-    installed_exe = install_dir / "overseer.exe"
+    installed_exe = install_dir / "strictor.exe"
     installed_exe.write_bytes(b"stub")
     monkeypatch.setattr(cli.sys, "executable", str(installed_exe))
     monkeypatch.setattr(installer, "default_install_dir", lambda: install_dir)

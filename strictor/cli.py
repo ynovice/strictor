@@ -1,4 +1,4 @@
-"""Command-line interface for Stoic Overseer.
+"""Command-line interface for Strictor.
 
 The CLI is a thin client/adaptor over the typed core API:
 - reads and mutations go through `CoreClient` (daemon IPC) or, for read-only
@@ -24,7 +24,7 @@ from typing import Any, Callable
 from . import APP_NAME, CLI_NAME, DATA_DIR_NAME, INSTALL_DIR_NAME, TASK_AGENT, TASK_WATCHDOG, __version__
 from . import confirm as confirm_mod
 from .client import CoreClient, ping
-from .contract import APIError, ChangeResult, ChatResultView, PendingView, StatusView
+from .contract import APIError, ChangeResult, ChatResultView, KeyCheckResult, PendingView, StatusView
 from .core import CONFIG_SCHEMA, CoreService, get_cfg, is_configured, load_state_snapshot
 from .ipc import IPCFailure
 from .logging_setup import setup_logging
@@ -35,7 +35,6 @@ from .presentation import (
     FIGMA_TEXT_MUTED,
     api_key_check_text,
     api_key_saved_text,
-    api_key_status_parts,
     chat_reply_and_status,
     colors_enabled,
     compact_status_text,
@@ -65,7 +64,7 @@ from .presentation import (
 from .setup_wizard import _edit_in_editor, run_setup
 from .sysops import hidden_subprocess_flags, is_admin, run_as_admin, run_schtasks
 
-log = logging.getLogger("stoic_overseer.cli")
+log = logging.getLogger("strictor.cli")
 
 # ---------------------------------------------------------------------------
 # Paths, logging, client/service helpers, agent bootstrap
@@ -73,7 +72,7 @@ log = logging.getLogger("stoic_overseer.cli")
 
 
 def default_data_dir() -> Path:
-    env = os.environ.get("STOIC_OVERSEER_DATA_DIR")
+    env = os.environ.get("STRICTOR_DATA_DIR")
     if env:
         return Path(env)
     if getattr(sys, "frozen", False):
@@ -126,7 +125,7 @@ def ensure_agent(data_dir: Path, timeout: float = 9.0) -> bool:
     if getattr(sys, "frozen", False):
         cmd = [sys.executable, "--data-dir", str(data_dir), "_agent"]
     else:
-        cmd = [sys.executable, "-m", "stoic_overseer", "--data-dir", str(data_dir), "_agent"]
+        cmd = [sys.executable, "-m", "strictor", "--data-dir", str(data_dir), "_agent"]
     try:
         spawn_kwargs: dict[str, Any] = dict(
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -153,8 +152,8 @@ def ensure_agent(data_dir: Path, timeout: float = 9.0) -> bool:
 def _need_agent(data_dir: Path) -> bool:
     if ensure_agent(data_dir):
         return True
-    print(_error("Агент Stoic Overseer не запущен и не смог стартовать."))
-    print("Проверьте: overseer doctor · настройка: overseer setup · установка: overseer install")
+    print(_error("Агент Strictor не запущен и не смог стартовать."))
+    print("Проверьте: strictor doctor · настройка: strictor setup · установка: strictor install")
     return False
 
 
@@ -227,7 +226,7 @@ def run_agent_confirm(
             before_mode = (result.details or {}).get("mode_before")
             if not runtime.get("enabled", True):
                 print_fn(styled_text(
-                    "Контроль выключен. При следующем включении (overseer on) запустится демо-режим с прежними правилами и настройками.",
+                    "Контроль выключен. При следующем включении (strictor on) запустится демо-режим с прежними правилами и настройками.",
                     FIGMA_AMBER, color=color,
                 ))
             elif runtime.get("mode") == "demo" and before_mode == "strict":
@@ -317,7 +316,7 @@ def cmd_chat(data_dir: Path, text: str | None) -> int:
         return 1
     mode_label = "строгий" if st.mode == "strict" else "демо"
     print(render_styled_line(
-        [("STOIC OVERSEER · чат правил и настроек · режим: ", None),
+        [("STRICTOR · чат правил и настроек · режим: ", None),
          (mode_label, FIGMA_GREEN if st.mode == "strict" else FIGMA_AMBER)],
         color=color,
     ))
@@ -373,7 +372,7 @@ def _relaunch_elevated(data_dir: Path, subcommand: str) -> int:
     if getattr(sys, "frozen", False):
         exe, params = sys.executable, args_tail
     else:
-        exe, params = sys.executable, f'-m stoic_overseer {args_tail}'
+        exe, params = sys.executable, f'-m strictor {args_tail}'
     print("Для этой команды нужны права администратора. Запрашиваю повышение прав (UAC)...")
     if not run_as_admin(exe, params):
         print(_error("Повышение прав отклонено. Действие отменено."))
@@ -400,13 +399,13 @@ def _do_reconfigure(
         return 1
 
     print_fn("")
-    print_fn("STOIC OVERSEER · реконфигурация статического конфига")
+    print_fn("STRICTOR · реконфигурация статического конфига")
     mode_value = "строгий" if state.mode == "strict" else "демо"
     print_fn(render_styled_line(
         [("Режим: ", None), (mode_value, FIGMA_GREEN if state.mode == "strict" else FIGMA_AMBER)],
         color=color,
     ))
-    print_fn(f"Файл:  {data_dir / 'overseer.toml'}")
+    print_fn(f"Файл:  {data_dir / 'strictor.toml'}")
     print_fn("")
     print_fn("Редактируемые параметры (с допустимыми диапазонами):")
     for key, spec in CONFIG_SCHEMA.items():
@@ -424,7 +423,7 @@ def _do_reconfigure(
         print_fn(render_pending(state.pending, state.now_ts, color=color))
         return 1
 
-    draft = data_dir / "overseer.reconfigure-draft.toml"
+    draft = data_dir / "strictor.reconfigure-draft.toml"
     try:
         current_text = client.get_config_text().text
     except (IPCFailure, APIError) as exc:
@@ -452,7 +451,7 @@ def _do_reconfigure(
         if preview.valid:
             break
         if any(i.get("code") == "fixed_key" for i in preview.issues):
-            print_fn(styled_text("Ошибка в overseer.toml:", FIGMA_RED, color=color))
+            print_fn(styled_text("Ошибка в strictor.toml:", FIGMA_RED, color=color))
             for i in preview.issues:
                 print_fn(styled_text("  " + issue_text(i), FIGMA_RED, color=color))
             print_fn(styled_text("Изменения не применены. Конфигурация не изменена.", FIGMA_AMBER, color=color))
@@ -542,9 +541,9 @@ def _do_reconfigure(
                 ),
                 "Текущая конфигурация не изменена.",
                 "",
-                "Проверить:            overseer pending",
-                "Подтвердить (после паузы, с цитатой): overseer confirm",
-                "Отменить:             overseer cancel",
+                "Проверить:            strictor pending",
+                "Подтвердить (после паузы, с цитатой): strictor confirm",
+                "Отменить:             strictor cancel",
             ]))
             _unlink_draft()
             return 0
@@ -641,7 +640,7 @@ def cmd_setup(data_dir: Path, args: argparse.Namespace) -> int:
                 [("Агент запущен. Режим: ", None), ("демо", FIGMA_AMBER), (".", None)], color=color,
             ))
         else:
-            print(_error("Не удалось запустить агента. Проверьте: overseer doctor"))
+            print(_error("Не удалось запустить агента. Проверьте: strictor doctor"))
             return 1
     return 0 if ok else 1
 
@@ -725,7 +724,7 @@ def cmd_decision(data_dir: Path, args: argparse.Namespace) -> int:
         print(text)
         return 0
     if not alive:
-        print(_error("Агент Stoic Overseer не запущен: последнее решение недоступно."))
+        print(_error("Агент Strictor не запущен: последнее решение недоступно."))
         return 1
     print("No decisions yet.")
     return 0
@@ -748,7 +747,7 @@ def cmd_rules(data_dir: Path, args: argparse.Namespace) -> int:
         print(rules_text(svc.rules_view(), color=color))
         return 0
     except APIError as exc:
-        print(_error("Stoic Overseer не настроен." if exc.code == "not_configured" else render_api_error(exc)))
+        print(_error("Strictor не настроен." if exc.code == "not_configured" else render_api_error(exc)))
         return 1
     except Exception as exc:  # noqa: BLE001
         print(_error(f"Ошибка конфигурации: {exc}"))
@@ -779,7 +778,7 @@ def cmd_stats(data_dir: Path, args: argparse.Namespace) -> int:
         print(stats_text(svc.stats(period), color=color))
         return 0
     except APIError as exc:
-        print(_error("Stoic Overseer не настроен." if exc.code == "not_configured" else render_api_error(exc)))
+        print(_error("Strictor не настроен." if exc.code == "not_configured" else render_api_error(exc)))
         return 1
     except Exception as exc:  # noqa: BLE001
         print(_error(f"Ошибка: {exc}"))
@@ -808,7 +807,7 @@ def cmd_pending(data_dir: Path, args: argparse.Namespace) -> int:
         _print_pending_view(svc.pending_view())
         return 0
     except APIError as exc:
-        print(_error("Stoic Overseer не настроен." if exc.code == "not_configured" else render_api_error(exc)))
+        print(_error("Strictor не настроен." if exc.code == "not_configured" else render_api_error(exc)))
         return 1
     except Exception as exc:  # noqa: BLE001
         print(_error(f"Ошибка: {exc}"))
@@ -872,7 +871,7 @@ def cmd_off(data_dir: Path, args: argparse.Namespace) -> int:
         return 0
     print(render_styled_line(
         [("Контроль ", None), ("выключен", FIGMA_RED), (" (", None), ("демо-режим", FIGMA_AMBER),
-         ("). Правила и настройки сохранены. Включить: overseer on.", None)],
+         ("). Правила и настройки сохранены. Включить: strictor on.", None)],
         color=color,
     ))
     return 0
@@ -900,7 +899,7 @@ def cmd_mode(data_dir: Path, args: argparse.Namespace) -> int:
         return 0
     lines = [styled_text("Строгий режим включён.", FIGMA_GREEN, color=color)]
     if res.pending is not None:
-        lines.append(styled_text("Осталось отложенное изменение — проверьте overseer pending.", FIGMA_AMBER, color=color))
+        lines.append(styled_text("Осталось отложенное изменение — проверьте strictor pending.", FIGMA_AMBER, color=color))
     print("\n".join(lines))
     return 0
 
@@ -910,7 +909,7 @@ def cmd_config_show(data_dir: Path, args: argparse.Namespace) -> int:
     try:
         text = client.get_config_text().text
         print(text)
-        print("# Зафиксировано: api.base_url, api.model, updates.repo. Остальное меняется через overseer reconfigure или чат.")
+        print("# Зафиксировано: api.base_url, api.model, updates.repo. Остальное меняется через strictor reconfigure или чат.")
         return 0
     except IPCFailure:
         pass
@@ -922,10 +921,10 @@ def cmd_config_show(data_dir: Path, args: argparse.Namespace) -> int:
         svc = _offline_service(data_dir)
         text = svc.get_config_text().text
         print(text)
-        print("# Зафиксировано: api.base_url, api.model, updates.repo. Остальное меняется через overseer reconfigure или чат.")
+        print("# Зафиксировано: api.base_url, api.model, updates.repo. Остальное меняется через strictor reconfigure или чат.")
         return 0
     except APIError as exc:
-        print(_error("Stoic Overseer не настроен." if exc.code == "not_configured" else render_api_error(exc)))
+        print(_error("Strictor не настроен." if exc.code == "not_configured" else render_api_error(exc)))
         return 1
     except Exception as exc:  # noqa: BLE001
         print(_error(f"Ошибка конфигурации: {exc}"))
@@ -983,78 +982,80 @@ def _task_registered(task: str) -> bool:
         return True  # файл есть, но чтение запрещено без прав администратора
 
 
+def _doctor_api_key_line(res: KeyCheckResult) -> tuple[str, str]:
+    """Tag and text for the doctor's AI API key check."""
+    if res.available:
+        return "OK", "AI API key is valid."
+    return "FAIL", "AI API key is valid, but the API is unavailable (check the balance)."
+
+
 def cmd_doctor(data_dir: Path, args: argparse.Namespace) -> int:
     color = _colors_enabled()
-    print(f"STOIC OVERSEER doctor · v{__version__}")
+    print(f"STRICTOR · v{__version__}")
     problems = 0
     state = None
     try:
         state = load_state_snapshot(data_dir)
-        mode = str(state.runtime["mode"])
-        control = "вкл" if state.runtime.get("enabled", True) else "выкл"
-        print(doctor_line("OK", [
-            ("Конфигурация и подписи действительны (режим: ", None),
-            (mode, FIGMA_GREEN if mode == "strict" else FIGMA_AMBER),
-            (", контроль: ", None),
-            (control, FIGMA_GREEN if control == "вкл" else FIGMA_RED),
-            (").", None),
-        ], color))
+        print(doctor_line("OK", "Configuration and signatures are valid.", color))
     except APIError as exc:
         if exc.code == "not_configured":
-            print(doctor_line("FAIL", "Конфигурация не найдена — выполните overseer setup / install.", color))
+            print(doctor_line("FAIL", "Configuration not found — run strictor setup / install.", color))
         else:
-            print(doctor_line("FAIL", f"Целостность конфигурации: {exc.message}", color))
+            print(doctor_line("FAIL", f"Configuration integrity check failed: {exc.message}", color))
         problems += 1
         state = None
     except Exception as exc:  # noqa: BLE001
-        print(doctor_line("FAIL", f"Целостность конфигурации: {exc}", color))
+        print(doctor_line("FAIL", f"Configuration integrity check failed: {exc}", color))
         problems += 1
         state = None
     client = _make_client(data_dir)
     alive = client.ping(timeout=1.0)
-    agent_text = "Фоновый агент " + ("отвечает." if alive else "не отвечает (overseer on / перезагрузка / overseer doctor).")
-    print(doctor_line("OK" if alive else "FAIL", agent_text, color))
-    if not alive:
+    if alive:
+        print(doctor_line("OK", "Background agent is responding.", color))
+    else:
+        print(doctor_line("FAIL", "Background agent is not responding (strictor on / reboot / strictor doctor).", color))
         problems += 1
         try:
             client.version(timeout=1.0)
         except IPCFailure as exc:
-            print(styled_text(f"       Причина: {exc}", FIGMA_TEXT_MUTED, color=color))
+            print(f"       Reason: {exc}")
         except APIError:
             pass
     for task in (TASK_AGENT, TASK_WATCHDOG):
         ok = _task_registered(task)
-        task_text = f"Задача планировщика «{task}» " + ("зарегистрирована." if ok else "не найдена (нормально для запуска из исходников).")
-        print(doctor_line("OK" if ok else "WARN", task_text, color))
+        if ok:
+            print(doctor_line("OK", f'Scheduled task "{task}" is registered.', color))
+        else:
+            print(doctor_line("WARN", f'Scheduled task "{task}" is not found (normal when running from source).', color))
     if alive:
         try:
             res = client.check_api_key(timeout=30)
-            print(doctor_line("OK", api_key_status_parts(res), color))
+            print(doctor_line(*_doctor_api_key_line(res), color))
         except IPCFailure as exc:
-            print(doctor_line("WARN", f"Проверка API-ключа: {exc}", color))
+            print(doctor_line("WARN", f"AI API key check: {exc}", color))
         except APIError as exc:
-            print(doctor_line("WARN", render_api_error(exc), color))
+            print(doctor_line("WARN", f"AI API key check: {render_api_error(exc)}", color))
     elif state is not None:
         svc: CoreService | None = None
         try:
             svc = _offline_service(data_dir)
             res = svc.check_api_key()
-            print(doctor_line("OK", api_key_status_parts(res), color))
+            print(doctor_line(*_doctor_api_key_line(res), color))
         except APIError as exc:
             err = (exc.details or {}).get("error")
             print(doctor_line(
                 "WARN",
-                "Проверка API-ключа: " + (deepseek_error_text(err) if err is not None else render_api_error(exc)),
+                "AI API key check: " + (deepseek_error_text(err) if err is not None else render_api_error(exc)),
                 color,
             ))
         except Exception as exc:  # noqa: BLE001
-            print(doctor_line("WARN", f"Проверка API-ключа: {exc}", color))
+            print(doctor_line("WARN", f"AI API key check: {exc}", color))
         finally:
             _close_quietly(svc)
     if not getattr(sys, "frozen", False):
         print(doctor_line(
             "INFO",
-            "Запуск из исходников: задачи автозапуска и одиночный exe появляются после сборки/установки exe.",
+            "Running from source: autostart tasks and the single exe appear after building/installing the exe.",
             color,
         ))
     return 0 if problems == 0 else 1
@@ -1080,14 +1081,14 @@ def _pause_if_tty(prompt: str = "Нажмите Enter, чтобы закрыть
 
 
 def cmd_launcher(data_dir: Path) -> int:
-    """Interactive behaviour when overseer.exe is started from Windows UI (double-click)."""
+    """Interactive behaviour when strictor.exe is started from Windows UI (double-click)."""
     from .installer import default_install_dir, run_install
 
-    print(f"STOIC OVERSEER {__version__}")
+    print(f"STRICTOR {__version__}")
     print("=" * 40)
     current = Path(sys.executable).resolve()
     install_dir = default_install_dir()
-    installed_exe = (install_dir / "overseer.exe").resolve()
+    installed_exe = (install_dir / "strictor.exe").resolve()
     try:
         configured = is_configured(data_dir)
         if configured:
@@ -1099,14 +1100,14 @@ def cmd_launcher(data_dir: Path) -> int:
         return 1
 
     if not configured:
-        print("Stoic Overseer ещё не установлен на этом компьютере.")
+        print("Strictor ещё не установлен на этом компьютере.")
         print("Будут установлены: программа в Program Files, автозапуск, сторож и мастер первой настройки.")
         try:
             ans = input("Установить и настроить сейчас? [Y/n]: ").strip().lower()
         except (EOFError, KeyboardInterrupt):
             return 1
         if ans in ("n", "no", "н", "нет"):
-            print("Установка отменена. Из терминала: overseer.exe install")
+            print("Установка отменена. Из терминала: strictor.exe install")
             _pause_if_tty()
             return 0
         rc = run_install(install_dir, data_dir, elevated=False)
@@ -1125,7 +1126,7 @@ def cmd_launcher(data_dir: Path) -> int:
         print(f"Установленная версия в Program Files: {old_ver}")
         print(f"Версия этого файла: {__version__}")
         try:
-            ans = input(f"{verb} установленный Stoic Overseer до версии {__version__}? {hint}: ").strip().lower()
+            ans = input(f"{verb} установленный Strictor до версии {__version__}? {hint}: ").strip().lower()
         except (EOFError, KeyboardInterrupt):
             return 1
         if ans == "":
@@ -1147,8 +1148,8 @@ def cmd_launcher(data_dir: Path) -> int:
     except Exception as exc:  # noqa: BLE001
         print(f"Не удалось получить статус: {exc}")
     print("")
-    print("Для управления откройте терминал: overseer status | overseer chat | overseer rules | overseer off / on | overseer mode strict")
-    print("Справка по командам: overseer --help")
+    print("Для управления откройте терминал: strictor status | strictor chat | strictor rules | strictor off / on | strictor mode strict")
+    print("Справка по командам: strictor --help")
     _pause_if_tty()
     return 0
 
@@ -1171,8 +1172,8 @@ def run_agent_process(data_dir: Path, debug: bool = False) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=CLI_NAME, description=f"{APP_NAME} — CLI-страж дисциплины против цифровой прокрастинации.")
-    p.add_argument("--data-dir", help="Каталог данных (по умолчанию ProgramData\\StoicOverseer для exe, LocalAppData для исходников)")
-    p.add_argument("--version", action="version", version=f"Stoic Overseer {__version__}")
+    p.add_argument("--data-dir", help="Каталог данных (по умолчанию ProgramData\\Strictor для exe, LocalAppData для исходников)")
+    p.add_argument("--version", action="version", version=f"Strictor {__version__}")
     p.add_argument("--debug", action="store_true", help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd", metavar="КОМАНДА")
 
@@ -1180,11 +1181,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--advanced", action="store_true", help="открыть редактор расширенных параметров перед сохранением")
     s.add_argument("--elevated", action="store_true", help=argparse.SUPPRESS)
 
-    s = sub.add_parser("install", help="установить/обновить из overseer.exe (UAC)")
+    s = sub.add_parser("install", help="установить/обновить из strictor.exe (UAC)")
     s.add_argument("--elevated", action="store_true", help=argparse.SUPPRESS)
     s.add_argument("--install-dir", default=None, help=argparse.SUPPRESS)
 
-    s = sub.add_parser("uninstall", help="удалить Stoic Overseer (UAC + цитата)")
+    s = sub.add_parser("uninstall", help="удалить Strictor (UAC + цитата)")
     s.add_argument("--purge", action="store_true", help="удалить также данные (вторая цитата)")
     s.add_argument("--elevated", action="store_true", help=argparse.SUPPRESS)
 
@@ -1213,7 +1214,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("config", help="статическая конфигурация")
     csub = s.add_subparsers(dest="config_cmd", metavar="ДЕЙСТВИЕ")
-    csub.add_parser("show", help="показать overseer.toml")
+    csub.add_parser("show", help="показать strictor.toml")
 
     s = sub.add_parser("reconfigure", help="редактировать подписанный конфиг (UAC)")
     s.add_argument("--elevated", action="store_true", help=argparse.SUPPRESS)
@@ -1279,7 +1280,7 @@ def main(argv: list[str] | None = None) -> int:
         from .installer import apply_exe_update, default_install_dir
 
         install_dir = Path(args.install_dir) if args.install_dir else default_install_dir()
-        print("STOIC OVERSEER · установка обновления")
+        print("STRICTOR · установка обновления")
         print(f"Новая версия: {__version__}")
         ok = apply_exe_update(Path(sys.executable), data_dir, install_dir, need_confirm=False)
         _pause_if_tty()

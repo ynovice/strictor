@@ -6,10 +6,10 @@ import sys
 import time
 from pathlib import Path
 
-from stoic_overseer import cli
-from stoic_overseer.config import default_config
-from stoic_overseer.client import CoreClient, ping
-from stoic_overseer.store import StateStore, default_policy, default_runtime
+from strictor import cli
+from strictor.config import default_config
+from strictor.client import CoreClient, ping
+from strictor.store import StateStore, default_policy, default_runtime
 
 from mock_deepseek import MockDeepSeek
 
@@ -39,7 +39,7 @@ def test_real_agent_process_with_mock_api(tmp_path, capsys, monkeypatch):
         store = StateStore(tmp_path)
         store.save_setup(cfg, default_policy([]), default_runtime(), "sk-mock-key")
         proc = subprocess.Popen(
-            [sys.executable, "-m", "stoic_overseer", "--data-dir", str(tmp_path), "_agent"],
+            [sys.executable, "-m", "strictor", "--data-dir", str(tmp_path), "_agent"],
             cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=0x08000000 | 0x00000008,  # CREATE_NO_WINDOW | DETACHED_PROCESS
         )
@@ -112,7 +112,7 @@ def test_real_agent_process_with_mock_api(tmp_path, capsys, monkeypatch):
         assert rc == 0 and "[cooldowns]" in out and "[monitor]" in out
         rc = cli.main(["--data-dir", str(tmp_path), "doctor"])
         out = capsys.readouterr().out
-        assert "STOIC OVERSEER doctor" in out and "отвечает" in out
+        assert "STRICTOR · v" in out and "Background agent is responding." in out
     finally:
         try:
             CoreClient(tmp_path).shutdown(timeout=3.0)

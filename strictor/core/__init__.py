@@ -1,4 +1,4 @@
-"""Stoic Overseer core.
+"""Strictor core.
 
 Public surface for adapters (CLI, future GUI, tests):
 - `CoreService` — queries and state mutations, the single writer after setup;

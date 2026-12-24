@@ -34,7 +34,7 @@ def default_prod_data_dir() -> Path:
 
 def shim_path() -> Path:
     base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-    return Path(base) / "Microsoft" / "WindowsApps" / "overseer.cmd"
+    return Path(base) / "Microsoft" / "WindowsApps" / "strictor.cmd"
 
 
 def vbs_content(exe_path: Path, data_dir: Path) -> str:
@@ -77,9 +77,9 @@ def register_tasks(install_dir: Path, exe_path: Path, data_dir: Path) -> list[st
         sh = shim_path()
         sh.parent.mkdir(parents=True, exist_ok=True)
         sh.write_text(shim_content(exe_path), encoding="utf-8")
-        logs.append(f"Команда overseer установлена: {sh}")
+        logs.append(f"Команда strictor установлена: {sh}")
     except Exception as exc:  # noqa: BLE001
-        logs.append(f"Не удалось создать overseer.cmd: {exc}")
+        logs.append(f"Не удалось создать strictor.cmd: {exc}")
     return logs
 
 
@@ -157,8 +157,8 @@ def _health_check(data_dir: Path, expected_version: str = __version__, timeout: 
 
 
 def apply_exe_update(new_exe: Path, data_dir: Path, install_dir: Path, *, print_fn: Callable[[str], None] = print, need_confirm: bool = False) -> bool:
-    """Replace install_dir/overseer.exe with new_exe, preserving data; rollback on failure. Elevated."""
-    target = install_dir / "overseer.exe"
+    """Replace install_dir/strictor.exe with new_exe, preserving data; rollback on failure. Elevated."""
+    target = install_dir / "strictor.exe"
     try:
         if Path(new_exe).resolve() == target.resolve():
             print_fn("Источник и цель обновления совпадают; замена не требуется.")
@@ -176,7 +176,7 @@ def apply_exe_update(new_exe: Path, data_dir: Path, install_dir: Path, *, print_
             print_fn("Обновление отменено. Установленная версия не изменена.")
             return False
     backup_dir = data_dir / "updates"
-    backup = backup_dir / "overseer-old.exe"
+    backup = backup_dir / "strictor-old.exe"
     backup_dir.mkdir(parents=True, exist_ok=True)
     print_fn("Остановка сторожа и агента...")
     stop_tasks_and_agents(data_dir, install_dir)
@@ -194,9 +194,9 @@ def apply_exe_update(new_exe: Path, data_dir: Path, install_dir: Path, *, print_
             return False
     try:
         _copy_exe_atomic(new_exe, target)
-        print_fn("Новый overseer.exe установлен... OK")
+        print_fn("Новый strictor.exe установлен... OK")
     except Exception as exc:  # noqa: BLE001
-        print_fn(f"Не удалось заменить overseer.exe: {exc}")
+        print_fn(f"Не удалось заменить strictor.exe: {exc}")
         if had_old and backup.exists():
             try:
                 _copy_exe_atomic(backup, target)
@@ -237,13 +237,13 @@ def apply_exe_update(new_exe: Path, data_dir: Path, install_dir: Path, *, print_
 
 
 def run_install(install_dir: Path, data_dir: Path, *, elevated: bool = False, input_fn: Callable[[str], str] = input, print_fn: Callable[[str], None] = print, prompt_api_key: bool = True, edit_advanced: bool = False, getpass_fn: Any = None) -> int:
-    """Entry for `overseer install` (fresh install or manual update of an existing installation)."""
+    """Entry for `strictor install` (fresh install or manual update of an existing installation)."""
     from . import setup_wizard
 
     frozen = bool(getattr(sys, "frozen", False))
     if not frozen:
-        print_fn("Команда install предназначена для собранного overseer.exe.")
-        print_fn("Для запуска из исходников используйте: python -m stoic_overseer setup --data-dir <каталог>")
+        print_fn("Команда install предназначена для собранного strictor.exe.")
+        print_fn("Для запуска из исходников используйте: python -m strictor setup --data-dir <каталог>")
         return 1
     if not is_admin() and not elevated:
         print_fn("Для установки нужны права администратора. Запрашиваю повышение прав (UAC)...")
@@ -254,14 +254,14 @@ def run_install(install_dir: Path, data_dir: Path, *, elevated: bool = False, in
             return 1
         print_fn("Открыто окно установки с правами администратора. Следуйте инструкциям в нём.")
         return 0
-    target = install_dir / "overseer.exe"
+    target = install_dir / "strictor.exe"
     existing = target.exists() and is_configured(data_dir)
     if existing:
         try:
             if Path(sys.executable).resolve() == target.resolve():
-                print_fn("Вы запустили уже установленную копию overseer.exe.")
-                print_fn("Для ручного обновления скачайте новый overseer.exe из GitHub Releases и запустите его: .\\overseer.exe install")
-                print_fn("Либо используйте: overseer update")
+                print_fn("Вы запустили уже установленную копию strictor.exe.")
+                print_fn("Для ручного обновления скачайте новый strictor.exe из GitHub Releases и запустите его: .\\strictor.exe install")
+                print_fn("Либо используйте: strictor update")
                 return 1
         except Exception:
             pass
@@ -270,14 +270,14 @@ def run_install(install_dir: Path, data_dir: Path, *, elevated: bool = False, in
             old_ver = old_ver_raw.split()[-1] if old_ver_raw else "?"
         except Exception:
             old_ver = "?"
-        print_fn(f"Обнаружена установленная версия Stoic Overseer: {old_ver}")
+        print_fn(f"Обнаружена установленная версия Strictor: {old_ver}")
         print_fn(f"В устанавливаемом файле: {__version__}")
         if old_ver == __version__:
             print_fn("Версии совпадают — выполняется переустановка текущей версии.")
         return 0 if apply_exe_update(Path(sys.executable), data_dir, install_dir, print_fn=print_fn, need_confirm=True) else 1
 
     # Fresh install
-    print_fn(f"Установка Stoic Overseer {__version__} в {install_dir} ...")
+    print_fn(f"Установка Strictor {__version__} в {install_dir} ...")
     install_dir.mkdir(parents=True, exist_ok=True)
     for line in _install_shim_and_acl(install_dir, data_dir, target):
         print_fn(line)
@@ -285,15 +285,15 @@ def run_install(install_dir: Path, data_dir: Path, *, elevated: bool = False, in
         _copy_exe_atomic(Path(sys.executable), target)
         print_fn("Файлы установлены... OK")
     except Exception as exc:  # noqa: BLE001
-        print_fn(f"Не удалось скопировать overseer.exe: {exc}")
+        print_fn(f"Не удалось скопировать strictor.exe: {exc}")
         return 1
     try:
         sh = shim_path()
         sh.parent.mkdir(parents=True, exist_ok=True)
         sh.write_text(shim_content(target), encoding="utf-8")
-        print_fn(f"Команда overseer установлена: {sh}")
+        print_fn(f"Команда strictor установлена: {sh}")
     except Exception as exc:  # noqa: BLE001
-        print_fn(f"Не удалось создать overseer.cmd: {exc}")
+        print_fn(f"Не удалось создать strictor.cmd: {exc}")
     if is_configured(data_dir):
         print_fn("Существующая конфигурация найдена — мастер setup пропущен, правила и настройки сохранены.")
         ok = True
@@ -303,7 +303,7 @@ def run_install(install_dir: Path, data_dir: Path, *, elevated: bool = False, in
             kwargs["getpass_fn"] = getpass_fn
         ok = setup_wizard.run_setup(data_dir, **kwargs)
         if not ok:
-            print_fn("Настройка не завершена. Задачи автозапуска не зарегистрированы. Запустите setup позже: overseer setup")
+            print_fn("Настройка не завершена. Задачи автозапуска не зарегистрированы. Запустите setup позже: strictor setup")
             return 1
     for line in register_tasks(install_dir, target, data_dir):
         print_fn(line)
@@ -312,21 +312,21 @@ def run_install(install_dir: Path, data_dir: Path, *, elevated: bool = False, in
     print_fn("Запуск агента...")
     if _health_check(data_dir):
         print_fn("Агент запущен и отвечает. Установка завершена.")
-        print_fn("Откройте новый терминал и проверьте: overseer status")
+        print_fn("Откройте новый терминал и проверьте: strictor status")
         return 0
-    print_fn("Агент не ответил после запуска. Проверьте: overseer doctor (или перезагрузитесь).")
+    print_fn("Агент не ответил после запуска. Проверьте: strictor doctor (или перезагрузитесь).")
     return 1
 
 
 def run_uninstall(data_dir: Path, install_dir: Path, *, elevated: bool = False, purge: bool = False, input_fn: Callable[[str], str] = input, print_fn: Callable[[str], None] = print) -> int:
     """Uninstall: copy self to temp, elevate, stop tasks, remove install dir; optional data purge."""
     if not getattr(sys, "frozen", False):
-        print_fn("Команда uninstall предназначена для собранного overseer.exe.")
+        print_fn("Команда uninstall предназначена для собранного strictor.exe.")
         return 1
     current = Path(sys.executable).resolve()
-    tmp_dir = Path(tempfile.gettempdir()) / "stoic-overseer-uninstall"
+    tmp_dir = Path(tempfile.gettempdir()) / "strictor-uninstall"
     tmp_dir.mkdir(parents=True, exist_ok=True)
-    tmp_exe = tmp_dir / "overseer-uninstall.exe"
+    tmp_exe = tmp_dir / "strictor-uninstall.exe"
     is_temp = current == tmp_exe.resolve()
     if not is_temp:
         shutil.copy2(current, tmp_exe)
@@ -352,7 +352,7 @@ def run_uninstall(data_dir: Path, install_dir: Path, *, elevated: bool = False, 
     cfg = state.config if state is not None else None
     if cfg is not None:
         print_fn("")
-        if not quote_confirm_local("Для удаления Stoic Overseer перепечатайте цитату:", cfg, input_fn=input_fn, print_fn=print_fn):
+        if not quote_confirm_local("Для удаления Strictor перепечатайте цитату:", cfg, input_fn=input_fn, print_fn=print_fn):
             print_fn("Удаление отменено.")
             return 1
     print_fn("Остановка и удаление задач планировщика...")
@@ -375,6 +375,6 @@ def run_uninstall(data_dir: Path, install_dir: Path, *, elevated: bool = False, 
         else:
             print_fn("Данные сохранены.")
     else:
-        print_fn(f"Данные сохранены в {data_dir}. Для удаления данных: overseer uninstall --purge")
-    print_fn("Stoic Overseer удалён.")
+        print_fn(f"Данные сохранены в {data_dir}. Для удаления данных: strictor uninstall --purge")
+    print_fn("Strictor удалён.")
     return 0
