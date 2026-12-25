@@ -140,7 +140,7 @@ fun RulesScreen(
                 IconTile(Icons.Rounded.Category, StrictorColors.LimeSoft, StrictorColors.Ink, size = 44.dp, iconSize = 24.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Категории классификатора", fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StrictorColors.Ink)
+                    Text("Категории", fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StrictorColors.Ink)
                     Text(
                         state.policy.categories.joinToString(", ") { it.name },
                         fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, color = StrictorColors.Ink500, maxLines = 2,
@@ -420,9 +420,9 @@ private fun EditAllowanceSheet(vm: MainViewModel, category: String, allowance: A
             val isNoop = effect == null || effect.kind == "noop"
             val text = when {
                 isNoop -> "Лимит не изменился."
-                isRelax && state.runtime.mode == "strict" -> "Послабление. В строгом режиме изменение ждёт ${TimeUtil.formatCooldownHours(preview.cooldownHours)} и подтверждения цитатой."
-                isRelax -> "Послабление. В мягком режиме применится сразу, без паузы и цитаты."
-                isTighten -> "Ужесточение. Применится сразу${if (state.runtime.mode == "strict") " — при желании можно подтвердить цитатой" else ""}."
+                isRelax && state.runtime.mode == "strict" -> "Послабление. В строгом режиме изменение ждёт ${TimeUtil.formatCooldownHours(preview.cooldownHours)} и подтверждения."
+                isRelax -> "Послабление. В мягком режиме применится сразу, без паузы и подтверждения."
+                isTighten -> "Ужесточение. Применится сразу${if (state.runtime.mode == "strict") " — при желании можно подтвердить" else ""}."
                 else -> effect?.let { Texts.effectText(it) } ?: ""
             }
             InfoNote(text, icon = if (isRelax) Icons.Rounded.HourglassBottom else Icons.Rounded.Info, bg = if (isRelax) StrictorColors.AmberSoft else StrictorColors.GreenSoft, fg = if (isRelax) StrictorColors.AmberText else StrictorColors.GreenText, border = if (isRelax) null else Color(0xFFC8EBD9))
@@ -539,7 +539,7 @@ fun HoursScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPending: () -> Unit
             InfoNote(error!!, icon = Icons.Rounded.Error, bg = StrictorColors.RedSoft, fg = StrictorColors.RedText)
         }
         Spacer(Modifier.height(12.dp))
-        InfoNote("Сокращение или сдвиг интервала — послабление: пауза ${state.config.cooldowns.hours} ч и цитата.", icon = Icons.Rounded.HourglassTop)
+        InfoNote("Сокращение или сдвиг интервала — послабление: пауза ${state.config.cooldowns.hours} ч и подтверждение.", icon = Icons.Rounded.HourglassTop)
         Spacer(Modifier.height(16.dp))
         val preview = remember(intervals, state) {
             vm.previewOps(listOf(buildJsonObject {
@@ -584,7 +584,7 @@ fun CooldownsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPending: () -> 
             Column(Modifier.padding(20.dp)) {
                 Text("Охлаждение", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, color = StrictorColors.Ink)
                 Spacer(Modifier.height(4.dp))
-                Text("Ужесточения — сразу. Любое послабление ждёт охлаждения и цитаты.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, lineHeight = 17.sp, color = Color(0xFF27301B))
+                Text("Ужесточения — сразу. Любое послабление ждёт охлаждения и подтверждения.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, lineHeight = 17.sp, color = Color(0xFF27301B))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -605,7 +605,7 @@ fun CooldownsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPending: () -> 
             Spacer(Modifier.height(10.dp))
             val relax = preview.effects.any { it.kind == "relax" }
             InfoNote(
-                if (relax) "Послабление: в строгом режиме ждёт ${TimeUtil.formatCooldownHours(preview.cooldownHours)} и цитату; в мягком режиме применится сразу."
+                if (relax) "Послабление: в строгом режиме ждёт ${TimeUtil.formatCooldownHours(preview.cooldownHours)} и подтверждение; в мягком режиме применится сразу."
                 else "Ужесточение: применится сразу.",
                 icon = if (relax) Icons.Rounded.HourglassBottom else Icons.Rounded.Bolt,
                 bg = if (relax) StrictorColors.AmberSoft else StrictorColors.GreenSoft,
@@ -674,7 +674,7 @@ fun TrustedPackagesScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPending: 
             Spacer(Modifier.height(12.dp))
             val relax = preview.effects.any { it.kind == "relax" }
             InfoNote(
-                if (relax) "Добавление доверенного пакета — послабление: в строгом режиме ждёт ${TimeUtil.formatCooldownHours(preview.cooldownHours)} и цитату."
+                if (relax) "Добавление доверенного пакета — послабление: в строгом режиме ждёт ${TimeUtil.formatCooldownHours(preview.cooldownHours)} и подтверждение."
                 else "Удаление пакета — ужесточение: применится сразу.",
                 icon = if (relax) Icons.Rounded.HourglassBottom else Icons.Rounded.Bolt,
                 bg = if (relax) StrictorColors.AmberSoft else StrictorColors.GreenSoft,

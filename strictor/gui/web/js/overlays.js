@@ -11,8 +11,8 @@ function modalHtml() {
   if (m.type === 'enable-strict') {
     body = `${tile('lock', 'lime', 'ink', 46, { radius: 15, iconSize: 24 })}${closeBtn}
       <h2>Включить строгий режим?</h2>
-      <div class="dialog-text">Это ужесточение — применится сразу. Вернуть мягкий режим или выключить контроль можно будет только через охлаждение ${cool} ч и цитату.</div>
-      <div class="panel mt16">${checkLine('Правила и лимиты останутся прежними')}${checkLine('Послабления — через Стража, паузу и цитату', 'hourglass_top', 'amber-text')}</div>
+      <div class="dialog-text">Это ужесточение — применится сразу. Вернуть мягкий режим или выключить контроль можно будет только через охлаждение ${cool} ч и подтверждение.</div>
+      <div class="panel mt16">${checkLine('Правила и лимиты останутся прежними')}${checkLine('Послабления — через Стража, паузу и подтверждение', 'hourglass_top', 'amber-text')}</div>
       <div class="dialog-actions">${btn('Включить строгий режим', 'modal-confirm', { variant: 'primary', full: true, lg: true, data: { kind: 'enable-strict' } })}${btn('Остаться в мягком', 'modal-close', { variant: 'secondary', full: true, center: true, icon: null })}</div>`;
   } else if (m.type === 'disable-demo') {
     body = `${tile('power_settings_new', 'red-soft', 'red-text', 46, { radius: 15, iconSize: 25 })}${closeBtn}
@@ -22,8 +22,8 @@ function modalHtml() {
       <div class="dialog-actions">${btn('Выключить контроль', 'modal-confirm', { variant: 'danger', full: true, lg: true, data: { kind: 'disable-demo' }, icon: 'power_settings_new' })}${btn('Оставить включённым', 'modal-close', { variant: 'secondary', full: true, center: true, icon: null })}</div>`;
   } else if (m.type === 'exit-strict' || m.type === 'disable-strict') {
     const title = m.type === 'exit-strict' ? 'Выход из строгого режима' : 'Выключить контроль?';
-    const text = m.type === 'exit-strict' ? `Это послабление. Контроль продолжит работать по текущим правилам ещё ${cool} ч, затем нужно будет ввести стоическую цитату.` : `Это послабление. Контроль продолжит работать в строгом режиме ещё ${cool} ч, затем нужно будет ввести стоическую цитату и подтвердить выключение.`;
-    const sub = m.type === 'exit-strict' ? 'Переход в мягкий режим · после паузы — цитата' : 'Выключение контроля · после паузы — цитата';
+    const text = m.type === 'exit-strict' ? `Это послабление. Контроль продолжит работать по текущим правилам ещё ${cool} ч, затем нужно будет подтвердить изменение.` : `Это послабление. Контроль продолжит работать в строгом режиме ещё ${cool} ч, затем нужно будет подтвердить выключение.`;
+    const sub = m.type === 'exit-strict' ? 'Переход в мягкий режим · после паузы — подтверждение' : 'Выключение контроля · после паузы — подтверждение';
     const lab = m.type === 'exit-strict' ? 'Запросить выход в мягкий режим' : 'Запросить выключение';
     body = `${tile('hourglass_top', 'amber-soft', 'amber-text', 46, { radius: 15, iconSize: 25 })}${closeBtn}
       <h2>${title}</h2>
@@ -62,7 +62,7 @@ function modalHtml() {
     body = `${tile('block', 'red-soft', 'red-text', 46, { radius: 15, iconSize: 24 })}${closeBtn}
       <h2>Отозвать разрешение «${esc(m.name || 'категория')}»?</h2>
       <div class="dialog-text">Категория станет полностью запрещена — даже вне защищённых часов и в пределах прежних лимитов.</div>
-      <div class="mt14">${note('Отзыв разрешения — ужесточение: запрет вступает в силу сразу, без паузы и цитаты — и в мягком режиме, и в строгом.', strict ? 'amber' : 'gray', strict ? 'bolt' : 'info')}</div>
+      <div class="mt14">${note('Отзыв разрешения — ужесточение: запрет вступает в силу сразу, без паузы и подтверждения — и в мягком режиме, и в строгом.', strict ? 'amber' : 'gray', strict ? 'bolt' : 'info')}</div>
       <div class="dialog-actions">${btn('Отозвать разрешение', 'modal-confirm', { variant: 'danger', full: true, lg: true, data: { kind: 'revoke-allowance', category: m.category }, icon: 'block' })}${btn('Оставить разрешение', 'modal-close', { variant: 'secondary', full: true, center: true, icon: null })}</div>`;
   } else if (m.type === 'confirm') {
     body = `${tile(m.icon || 'info', 'amber-soft', 'amber-text', 46, { radius: 15, iconSize: 25 })}${closeBtn}<h2>${esc(m.title || 'Подтвердить действие?')}</h2><div class="dialog-text">${esc(m.text || '')}</div>
@@ -82,14 +82,14 @@ function quoteHtml() {
     <button type="button" class="dialog-close" data-action="quote-cancel" title="Отмена">${ms('close', 19)}</button>
     ${tile(iconName, bg, 'ink', 46, { radius: 15, iconSize: 24 })}
     <h2>${esc(ch.title || 'Подтвердите изменение')}</h2>
-    <div class="dialog-text">${esc(ch.summary || 'Чтобы применить изменение, перепечатайте цитату стоиков.')}</div>
+    <div class="dialog-text">${esc(ch.summary || 'Чтобы применить изменение, введите текст для подтверждения.')}</div>
     <div class="quote-dark mt14" style="padding:20px 22px;border-radius:22px">
       <div class="c-gold b" style="font-size:10px">МОМЕНТ ЯСНОСТИ</div>
       <div class="geo quote-lines" style="font-size:22px;line-height:1.42;color:var(--overlay-text);margin-top:12px;user-select:text">«${esc(ch.quote.text)}»</div>
       <div class="c-gold b" style="font-size:10px;margin-top:14px">— ${esc(ch.quote.author.toUpperCase())}</div>
     </div>
-    <div class="row between mt14" style="margin-bottom:8px"><span class="caps">ПЕРЕПЕЧИТАЙТЕ ЦИТАТУ</span><span class="b fs115" style="color:${err ? 'var(--red-text)' : 'var(--ink500)'}">Попытка ${ch.attempt || 1} из ${ch.max_attempts || 5}</span></div>
-    <textarea id="quote-input" class="quote-input ${err ? 'error' : ''}" placeholder="Начните вводить цитату…" spellcheck="false" autocomplete="off" ${S.ui.quoteBusy ? 'disabled' : ''}>${esc(draft)}</textarea>
+    <div class="row between mt14" style="margin-bottom:8px"><span class="caps">ВВЕДИТЕ ТЕКСТ ДЛЯ ПОДТВЕРЖДЕНИЯ</span><span class="b fs115" style="color:${err ? 'var(--red-text)' : 'var(--ink500)'}">Попытка ${ch.attempt || 1} из ${ch.max_attempts || 5}</span></div>
+    <textarea id="quote-input" class="quote-input ${err ? 'error' : ''}" placeholder="Начните вводить текст…" spellcheck="false" autocomplete="off" ${S.ui.quoteBusy ? 'disabled' : ''}>${esc(draft)}</textarea>
     <div class="row between mt10" style="min-height:20px">
       <div class="row gap6 sb fs115" style="color:${err ? 'var(--red-text)' : 'var(--ink500)'}">${err ? ms('error', 17, 'c-red') : ms('info', 17, 'c-ink400')}<span id="quote-error">${esc(err || 'Регистр, знаки и пробелы не важны')}</span></div>
       <span class="med fs115 c-ink400"><span id="quote-count">${draft.length}</span> / ${ch.quote.text.length}</span>
@@ -98,7 +98,7 @@ function quoteHtml() {
       ${btn(S.ui.quoteBusy ? 'Проверяем…' : 'Подтвердить', 'quote-submit', { variant: 'primary', full: true, lg: true, icon: 'check', center: true, disabled: !!S.ui.quoteBusy || !draft.trim() })}
       ${btn('Отмена', 'quote-cancel', { variant: 'secondary', full: true, center: true, icon: null, disabled: !!S.ui.quoteBusy })}
     </div>
-    <div class="med fs105 c-ink400" style="text-align:center;margin-top:10px">${ch.kind === 'pending_confirm' ? 'После верной цитаты отложенное изменение вступит в силу.' : 'Подтверждение не расходует токены DeepSeek.'}</div>
+    <div class="med fs105 c-ink400" style="text-align:center;margin-top:10px">${ch.kind === 'pending_confirm' ? 'После подтверждения отложенное изменение вступит в силу.' : 'Подтверждение не расходует токены DeepSeek.'}</div>
   </div></div>`;
 }
 
@@ -110,7 +110,7 @@ function drawerPreviewHtml() {
   if (!pv.valid) return `<div class="note red">${ms('error', 17)}<div class="grow">${esc((pv.issues || ['Проверьте параметры']).join('; '))}</div></div>`;
   if (!pv.has_changes) return `<div class="note gray">${ms('info', 17)}<div class="grow">${esc(pv.no_change_text || 'Значения не изменились.')}</div></div>`;
   const cd = Math.round(Number(pv.cooldown_hours) || 0);
-  return `${pv.requires_cooling ? `<div class="note amber mb8">${ms('hourglass_top', 17)}<div class="grow"><b>Послабление.</b> ${cd > 0 ? `В строгом режиме изменение ждёт ${cd} ч и подтверждения цитатой.` : 'В строгом режиме изменение ждёт подтверждения цитатой.'}</div></div>` : ''}
+  return `${pv.requires_cooling ? `<div class="note amber mb8">${ms('hourglass_top', 17)}<div class="grow"><b>Послабление.</b> ${cd > 0 ? `В строгом режиме изменение ждёт ${cd} ч и подтверждения.` : 'В строгом режиме изменение ждёт подтверждения.'}</div></div>` : ''}
     ${(pv.effect_lines || []).map(l => `<div class="check-line">${ms(pv.requires_cooling ? 'hourglass_bottom' : 'bolt', 16, pv.requires_cooling ? 'c-amber-text' : 'c-green-text')}<div class="grow">${esc(l)}</div></div>`).join('')}`;
 }
 

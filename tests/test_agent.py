@@ -231,7 +231,7 @@ def test_demo_chat_applies_immediately_with_strict_warning(demo):
     reply, status = chat_reply_and_status(r)
     assert r.status_code == "applied_demo" and reply == "Разрешаю."
     assert "Применено сразу (мягкий режим)" in status
-    assert "охлаждения 24 ч" in status and "цитатой" in status
+    assert "охлаждения 24 ч" in status and "подтверждения" in status
     assert demo.fake.guardian_calls == []
     st = demo.state()
     assert st.policy["allowances"]["gaming"]["daily_minutes"] == 120

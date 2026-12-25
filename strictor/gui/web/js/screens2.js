@@ -56,7 +56,7 @@ function rulesScreen() {
       <div class="stack gap12">
         <button type="button" class="card soft hoverable" data-action="nav" data-route="categories" style="padding:16px 18px;display:flex;align-items:center;gap:12px;text-align:left;width:100%">
           ${tile('category', 'lilac-soft', 'lilac-text', 40, { radius: 13, iconSize: 22 })}
-          <div class="grow"><div class="eb fs13">Категории классификатора</div><div class="med fs105 muted" style="margin-top:2px">${(pol().categories || []).length} · ИИ выбирает только из них</div></div>${ms('chevron_right', 19, 'c-ink500')}
+          <div class="grow"><div class="eb fs13">Категории</div><div class="med fs105 muted" style="margin-top:2px">${(pol().categories || []).length} · ИИ выбирает только из них</div></div>${ms('chevron_right', 19, 'c-ink500')}
         </button>
         <button type="button" class="card soft hoverable" data-action="nav" data-route="cooldown" style="padding:16px 18px;display:flex;align-items:center;gap:12px;text-align:left;width:100%">
           ${tile('hourglass_top', 'amber-soft', 'amber-text', 40, { radius: 13, iconSize: 22 })}
@@ -149,7 +149,7 @@ function ruleScreen(category) {
         ${actions}
         <div class="card" style="padding:18px 20px;border-radius:24px;display:flex;gap:12px;align-items:flex-start">
           ${tile('lock', 'amber-soft', 'amber-text', 36, { radius: 12, iconSize: 19 })}
-          <div><div class="b fs125">В строгом режиме</div><div class="med fs11 muted" style="margin-top:3px;line-height:1.42">Послабления ждут ${((st().config || {}).cooldowns || {}).hours} ч и цитаты. Ужесточения — сразу.</div></div>
+          <div><div class="b fs125">В строгом режиме</div><div class="med fs11 muted" style="margin-top:3px;line-height:1.42">Послабления ждут ${((st().config || {}).cooldowns || {}).hours} ч и подтверждения. Ужесточения — сразу.</div></div>
         </div>
         ${quoteMini({ style: 'padding:16px 20px;border-radius:22px', qsize: 15 })}
       </div>
@@ -191,7 +191,7 @@ function hoursScreen() {
     </div>
     <div class="card" style="padding:18px 20px;border-radius:24px">
       <div class="eb fs145">Что считается защищённым</div>
-      <div class="mt8">${[['block', 'red-soft', 'red-text', 'Игры, Развлечения, Музыка', 'Закрыты даже с разрешением и в пределах лимита'], ['verified_user', 'green-soft', 'green-text', 'Образование, Работа, Общение', 'Разрешены всегда, в том числе в защищённые часы'], ['auto_awesome', 'lime-soft', 'ink', 'Нейтральное', 'Не контролируется и не блокируется']].map(([ic, bg, fg, t1, t2]) => `<div class="row top gap10" style="padding:7px 0">${tile(ic, bg, fg, 36, { radius: 12, iconSize: 19 })}<div><div class="b fs115">${t1}</div><div class="med fs105 muted" style="margin-top:2px;line-height:1.35">${t2}</div></div></div>`).join('')}</div>
+      <div class="mt8">${[['block', 'red-soft', 'red-text', 'Игры, Развлечения, Музыка', 'Закрыты даже с разрешением и в пределах лимита'], ['verified_user', 'green-soft', 'green-text', 'Образование, Работа, Общение', 'Разрешены всегда, в том числе в защищённые часы'], ['auto_awesome', 'lime-soft', 'ink', 'Вне категорий', 'Не контролируется и не блокируется']].map(([ic, bg, fg, t1, t2]) => `<div class="row top gap10" style="padding:7px 0">${tile(ic, bg, fg, 36, { radius: 12, iconSize: 19 })}<div><div class="b fs115">${t1}</div><div class="med fs105 muted" style="margin-top:2px;line-height:1.35">${t2}</div></div></div>`).join('')}</div>
     </div>
   </div>`;
   return `<div class="screen">
@@ -206,7 +206,7 @@ function hoursScreen() {
           <div class="row between"><span class="caps">ИНТЕРВАЛЫ</span><button type="button" class="btn link" data-action="hours-add">${ms('add', 16)}Добавить интервал</button></div>
           ${rows || emptyState('schedule', 'Интервалов нет', 'Добавьте интервал, чтобы включить защищённые часы.')}
         </div>
-        <div class="mt14">${note('Сокращение или сдвиг интервала — послабление: пауза ' + (((st().config || {}).cooldowns || {}).hours ?? 24) + ' ч и подтверждение цитатой. Ужесточения действуют сразу.', 'amber', 'hourglass_top')}</div>
+        <div class="mt14">${note('Сокращение или сдвиг интервала — послабление: пауза ' + (((st().config || {}).cooldowns || {}).hours ?? 24) + ' ч и подтверждение. Ужесточения действуют сразу.', 'amber', 'hourglass_top')}</div>
         <div class="mt14">${btn('Сохранить расписание', 'hours-save', { variant: 'primary', full: true, lg: true })}</div>
       </div>
       ${right}
@@ -222,7 +222,7 @@ function cooldownScreen() {
   const strict = s.enabled && s.mode === 'strict';
   const changed = val !== cur;
   const relaxing = val < cur;
-  const label = !changed ? 'Сохранить' : (strict && relaxing ? `Отложить на ${cur} ч` : (strict ? 'Подтвердить цитатой' : 'Сохранить'));
+  const label = !changed ? 'Сохранить' : (strict && relaxing ? `Отложить на ${cur} ч` : (strict ? 'Подтвердить' : 'Сохранить'));
   const presets = [6, 12, 24, 48, 72];
   const right = `<div class="stack gap12">
     <div class="card" style="padding:18px 20px;border-radius:24px">
@@ -233,7 +233,7 @@ function cooldownScreen() {
     </div>
     <div class="card" style="padding:18px 20px;border-radius:24px">
       <div class="eb fs15">После паузы</div>
-      <div class="mt8">${[['hourglass_top', 'amber-soft', 'amber-text', `Пауза ${val} ч`], ['edit_note', 'lilac-soft', 'lilac-text', 'Перепечатать цитату стоиков'], ['check_circle', 'green-soft', 'green-text', 'Изменение вступает в силу']].map(([ic, bg, fg, t]) => `<div class="row gap10" style="padding:6px 0">${tile(ic, bg, fg, 32, { radius: 10, iconSize: 18 })}<span class="sb fs12">${t}</span></div>`).join('')}</div>
+      <div class="mt8">${[['hourglass_top', 'amber-soft', 'amber-text', `Пауза ${val} ч`], ['edit_note', 'lilac-soft', 'lilac-text', 'Подтвердить изменение'], ['check_circle', 'green-soft', 'green-text', 'Изменение вступает в силу']].map(([ic, bg, fg, t]) => `<div class="row gap10" style="padding:6px 0">${tile(ic, bg, fg, 32, { radius: 10, iconSize: 18 })}<span class="sb fs12">${t}</span></div>`).join('')}</div>
     </div>
     ${quoteMini({ style: 'padding:16px 20px;border-radius:22px', qsize: 15 })}
   </div>`;
@@ -242,7 +242,7 @@ function cooldownScreen() {
     <div class="two-col">
       <div>
         <div class="hero-lime" style="padding:22px 24px;min-height:140px">
-          <div class="row between"><div><div class="eb" style="font-size:26px">Охлаждение</div><div class="sb fs125" style="color:#27301B;margin-top:8px">Ужесточения — сразу. Любое послабление ждёт охлаждения и цитаты.</div></div>
+          <div class="row between"><div><div class="eb" style="font-size:26px">Охлаждение</div><div class="sb fs125" style="color:#27301B;margin-top:8px">Ужесточения — сразу. Любое послабление ждёт охлаждения и подтверждения.</div></div>
             <span class="tile bg-ink c-lime" style="width:54px;height:54px;border-radius:17px">${ms('hourglass_top', 28)}</span></div>
         </div>
         <div class="card mt14" style="padding:20px 24px;border-radius:24px">
@@ -257,7 +257,7 @@ function cooldownScreen() {
           <div class="row wrap gap8 mt14">${presets.map(p => `<button type="button" class="chip lg ${p === val ? 'bg-ink c-lime' : 'bg-white c-ink500 outline'}" style="height:38px;border-radius:19px;padding:0 22px;font-size:12px;cursor:pointer" data-action="cd-set" data-value="${p}">${p} ч</button>`).join('')}<span class="grow"></span><span class="med fs105 c-ink400" style="align-self:center">Диапазон 0–720 ч</span></div>
         </div>
         <div class="mt12">${note('Увеличение охлаждения — ужесточение: применяется сразу, без паузы.', 'green', 'bolt')}</div>
-        <div class="mt10">${note(`Уменьшение — послабление: пауза по старому значению (${cur} ч), затем подтверждение цитатой.`, 'amber', 'hourglass_top')}</div>
+        <div class="mt10">${note(`Уменьшение — послабление: пауза по старому значению (${cur} ч), затем подтверждение.`, 'amber', 'hourglass_top')}</div>
         <div class="mt14">${btn(label, 'cd-save', { variant: 'primary', full: true, lg: true, disabled: !changed })}</div>
       </div>
       ${right}
@@ -270,40 +270,24 @@ function categoriesScreen() {
   const cats = pol().categories || [];
   const leisure = cats.filter(c => c.kind === 'leisure'), allowed = cats.filter(c => c.kind !== 'leisure');
   const draft = S.ui.catDraft || { name: '', kind: 'leisure' };
-  const row = (c, locked) => { const cs = catStyle(c.id); return `<div class="cat-row">
+  const row = (c) => { const cs = catStyle(c.id); return `<div class="cat-row">
     ${tile(cs.icon, cs.bg, cs.fg, 34, { radius: 11, iconSize: 19 })}
     <div class="grow"><div class="nm">${esc(c.name)}</div><div class="sub">${esc(c.id)} · ${c.kind === 'leisure' ? 'контролируемая' : 'всегда разрешена'}</div></div>
-    ${locked ? ms('lock', 16, 'c-ink400') : `<button type="button" class="icon-btn nb" style="width:30px;height:30px" data-action="cat-del" data-id="${esc(c.id)}" title="Удалить категорию">${ms('delete', 17, 'c-ink400')}</button>`}
+    ${c.id === 'neutral' ? '' : `<button type="button" class="icon-btn nb" style="width:30px;height:30px" data-action="cat-del" data-id="${esc(c.id)}" title="Удалить категорию">${ms('delete', 17, 'c-ink400')}</button>`}
   </div>`; };
-  const right = `<div class="stack gap12">
-    <div class="card" style="padding:18px 20px;border-radius:24px">
-      <div class="eb fs15">Как это влияет</div>
-      <div class="mt8">${[['bolt', 'green-soft', 'green-text', 'Новая контролируемая', 'Ужесточение · применяется сразу'], ['hourglass_top', 'amber-soft', 'amber-text', 'Новая всегда разрешённая', 'Послабление · пауза и цитата'], ['hourglass_top', 'amber-soft', 'amber-text', 'Удаление контролируемой', 'Послабление · пауза и цитата'], ['bolt', 'green-soft', 'green-text', 'Удаление всегда разрешённой', 'Ужесточение · применяется сразу']].map(([ic, bg, fg, t1, t2]) => `<div class="row gap10" style="padding:7px 0">${tile(ic, bg, fg, 36, { radius: 12, iconSize: 19 })}<div><div class="b fs12">${t1}</div><div class="med fs105 muted" style="margin-top:2px">${t2}</div></div></div>`).join('')}</div>
-    </div>
-    <div class="card" style="padding:18px 20px;border-radius:24px">
-      <div class="eb fs15">Классификатор</div>
-      <div class="med fs115 muted mt10" style="line-height:1.45">DeepSeek Vision получает только этот список и обязан выбрать одну из категорий.</div>
-    </div>
-    <div class="card" style="padding:18px 20px;border-radius:24px">
-      <div class="eb fs15">Сейчас в списке</div>
-      <div class="row" style="align-items:baseline;gap:8px;margin-top:8px"><span class="eb" style="font-size:38px;line-height:1">${cats.length}</span><span class="sb fs13 muted">${plural(cats.length, 'категория', 'категории', 'категорий')}</span></div>
-      <div class="sb fs11 muted mt8">${leisure.length} контролируемых · ${allowed.length} всегда разрешённых</div>
-      <div class="mt10">${progress(cats.length ? leisure.length / cats.length : 0, 'lime', { hex: 'var(--lime-deep)' })}</div>
-    </div>
-  </div>`;
   return `<div class="screen">
-    ${pageHead({ title: 'Категории', sub: 'Категории классификатора', back: true })}
-    <div class="two-col">
+    ${pageHead({ title: 'Категории', back: true })}
+    <div>
       <div>
         <div class="hero-lime" style="padding:18px 22px;min-height:104px">
-          <div class="row between gap12"><div><div class="eb" style="font-size:22px">Категории классификатора</div><div class="sb fs12" style="color:#27301B;margin-top:6px">Нейросеть выбирает только из этого списка. «Нейтральное» удалить нельзя.</div><div class="med fs105" style="color:#35411F;margin-top:6px">${cats.length} категорий · ${leisure.length} контролируемых · ${allowed.length} всегда разрешённых</div></div>
+          <div class="row between gap12"><div><div class="eb" style="font-size:22px">Категории</div><div class="sb fs12" style="color:#27301B;margin-top:6px">Нейросеть выбирает только из этого списка.</div><div class="med fs105" style="color:#35411F;margin-top:6px">${cats.length} категорий · ${leisure.length} контролируемых · ${allowed.length} всегда разрешённых</div></div>
             <span class="tile bg-ink c-lime" style="width:46px;height:46px;border-radius:14px">${ms('category', 24)}</span></div>
         </div>
         <div class="row gap12 mt16" style="align-items:flex-start">
           <div style="flex:1;min-width:0"><div class="caps" style="margin:0 2px 8px">КОНТРОЛИРУЕМЫЕ · ${leisure.length}</div>
-            <div class="card soft" style="padding:6px 14px">${leisure.length ? leisure.map(c => row(c, false)).join('') : '<div class="empty">Нет категорий</div>'}</div></div>
+            <div class="card soft" style="padding:6px 14px">${leisure.length ? leisure.map(c => row(c)).join('') : '<div class="empty">Нет категорий</div>'}</div></div>
           <div style="flex:1;min-width:0"><div class="caps" style="margin:0 2px 8px">ВСЕГДА РАЗРЕШЁННЫЕ · ${allowed.length}</div>
-            <div class="card soft" style="padding:6px 14px">${allowed.map(c => row(c, c.id === 'neutral')).join('')}</div></div>
+            <div class="card soft" style="padding:6px 14px">${allowed.map(c => row(c)).join('')}</div></div>
         </div>
         <div class="card mt16" style="padding:20px 22px;border-radius:24px">
           <div class="caps">НОВАЯ КАТЕГОРИЯ</div>
@@ -316,7 +300,6 @@ function categoriesScreen() {
           <div class="mt14">${btn('Добавить категорию', 'cat-add', { variant: 'primary', full: true, icon: 'add', center: true, disabled: !(draft.name || '').trim() })}</div>
         </div>
       </div>
-      ${right}
     </div>
   </div>`;
 }
@@ -337,7 +320,7 @@ function trustedScreen() {
       <div class="med fs11 muted" style="margin-top:3px">Имя процесса или путь к .exe</div>
       <div class="field filled mt10">${ms('terminal', 18)}<input data-trusted-input value="${attr(draft)}" placeholder="Например, figma.exe" maxlength="120"></div>
       <div class="mt10">${btn('Добавить', 'trusted-add', { variant: 'primary', full: true, center: true, icon: 'add', disabled: !draft.trim() })}</div>
-      <div class="sb c-amber-text fs105 mt10" style="line-height:1.38">Добавление — послабление: в строгом режиме ждёт охлаждения и цитаты.</div>
+      <div class="sb c-amber-text fs105 mt10" style="line-height:1.38">Добавление — послабление: в строгом режиме ждёт охлаждения и подтверждения.</div>
     </div>
     <div class="card" style="padding:18px 20px;border-radius:24px">
       <div class="eb fs15">Что можно доверять</div>
@@ -381,8 +364,8 @@ function pendingDiffRows(p) {
 function pendingScreen() {
   const s = st();
   const p = s.pending;
-  if (!p) return `<div class="screen">${pageHead({ title: 'Отложенное изменение', sub: 'Послабление ждёт охлаждения и подтверждения цитатой.', back: true })}
-    <div class="card" style="padding:12px;border-radius:24px">${emptyState('hourglass_empty', 'Отложенных изменений нет', 'Когда в строгом режиме появится послабление, оно появится здесь с таймером и цитатой.', btn('К правилам', 'nav', { variant: 'secondary', sm: true, icon: 'shield', center: true, data: { route: 'rules' } }))}</div></div>`;
+  if (!p) return `<div class="screen">${pageHead({ title: 'Отложенное изменение', sub: 'Послабление ждёт охлаждения и подтверждения.', back: true })}
+    <div class="card" style="padding:12px;border-radius:24px">${emptyState('hourglass_empty', 'Отложенных изменений нет', 'Когда в строгом режиме появится послабление, оно появится здесь с таймером и подтверждением.', btn('К правилам', 'nav', { variant: 'secondary', sm: true, icon: 'shield', center: true, data: { route: 'rules' } }))}</div></div>`;
   const cooldown = Number(p.cooldown_hours || ((s.config || {}).cooldowns || {}).hours || 0);
   const frac = p.can_confirm ? 1 : clamp(1 - (p.remaining_seconds / Math.max(1, cooldown * 3600)), 0, 1);
   const left = `<div>
@@ -398,8 +381,8 @@ function pendingScreen() {
       <div class="divider"></div>
       ${pendingDiffRows(p)}
     </div>
-    <div class="mt12">${p.can_confirm ? note('Охлаждение завершено — можно подтвердить цитатой. Изменение не применится само.', 'green', 'check_circle') : note(`Правила пока не изменены. После паузы нужно перепечатать случайную стоическую цитату — изменение не применится само.`, 'amber', 'lock')}</div>
-    <div class="mt16">${p.can_confirm ? btn('Подтвердить цитатой', 'pending-confirm', { variant: 'primary', full: true, lg: true }) : btn('Подтвердить после паузы', '', { variant: 'primary', full: true, lg: true, disabled: true, icon: 'lock' })}</div>
+    <div class="mt12">${p.can_confirm ? note('Охлаждение завершено — можно подтвердить изменение. Оно не применится само.', 'green', 'check_circle') : note('Правила пока не изменены. После паузы нужно подтвердить изменение — оно не применится само.', 'amber', 'lock')}</div>
+    <div class="mt16">${p.can_confirm ? btn('Подтвердить', 'pending-confirm', { variant: 'primary', full: true, lg: true }) : btn('Подтвердить после паузы', '', { variant: 'primary', full: true, lg: true, disabled: true, icon: 'lock' })}</div>
     <button type="button" class="btn link red" style="display:flex;margin:12px auto 0" data-action="pending-cancel">Отменить изменение</button>
   </div>`;
   const gnote = p.guardian_note || '';
@@ -414,7 +397,7 @@ function pendingScreen() {
     <div class="card" style="padding:18px 20px;border-radius:24px">
       <div class="eb fs15">Порядок действий</div>
       <div class="mt8">
-        ${[[p.can_confirm ? 'Завершена' : `Идёт сейчас · осталось ${fmtClock(p.remaining_seconds)}`, `Пауза ${cooldown} ч`, p.can_confirm ? ['lime', 'ink', 'check'] : ['amber-soft', 'amber-text', 'hourglass_bottom']], [p.can_confirm ? 'Доступно сейчас' : 'После завершения паузы', 'Перепечатать цитату', p.can_confirm ? ['green-soft', 'green-text', 'radio_button_unchecked'] : ['paper2', 'ink400', 'radio_button_unchecked']], ['Сразу после верной цитаты', 'Изменение вступит в силу', p.can_confirm ? ['green-soft', 'green-text', 'radio_button_unchecked'] : ['paper2', 'ink400', 'radio_button_unchecked']]].map(([t2, t1, [bg, fg, ic]]) => `<div class="row gap10" style="padding:7px 0">${tile(ic, bg, fg, 32, { radius: 11, iconSize: 18 })}<div><div class="b fs12" style="${fg === 'ink400' ? 'color:var(--ink500)' : ''}">${t1}</div><div class="med fs105 muted" style="margin-top:2px">${t2}</div></div></div>`).join('')}
+        ${[[p.can_confirm ? 'Завершена' : `Идёт сейчас · осталось ${fmtClock(p.remaining_seconds)}`, `Пауза ${cooldown} ч`, p.can_confirm ? ['lime', 'ink', 'check'] : ['amber-soft', 'amber-text', 'hourglass_bottom']], [p.can_confirm ? 'Доступно сейчас' : 'После завершения паузы', 'Подтвердить', p.can_confirm ? ['green-soft', 'green-text', 'radio_button_unchecked'] : ['paper2', 'ink400', 'radio_button_unchecked']], ['Сразу после подтверждения', 'Изменение вступит в силу', p.can_confirm ? ['green-soft', 'green-text', 'radio_button_unchecked'] : ['paper2', 'ink400', 'radio_button_unchecked']]].map(([t2, t1, [bg, fg, ic]]) => `<div class="row gap10" style="padding:7px 0">${tile(ic, bg, fg, 32, { radius: 11, iconSize: 18 })}<div><div class="b fs12" style="${fg === 'ink400' ? 'color:var(--ink500)' : ''}">${t1}</div><div class="med fs105 muted" style="margin-top:2px">${t2}</div></div></div>`).join('')}
       </div>
     </div>
     <div class="card" style="padding:18px 20px;border-radius:24px">
@@ -423,7 +406,7 @@ function pendingScreen() {
     </div>
     ${quoteMini({ style: 'padding:16px 20px;border-radius:22px', qsize: 15 })}
   </div>`;
-  return `<div class="screen">${pageHead({ title: 'Отложенное изменение', sub: 'Послабление ждёт охлаждения и подтверждения цитатой.', back: true })}
+  return `<div class="screen">${pageHead({ title: 'Отложенное изменение', sub: 'Послабление ждёт охлаждения и подтверждения.', back: true })}
     <div class="two-col">${left}${right}</div></div>`;
 }
 
@@ -437,7 +420,7 @@ function modeScreen() {
   const right = `<div class="stack gap12">
     <div class="card" style="padding:18px 20px;border-radius:24px">
       <div class="eb fs15">В строгом режиме</div>
-      <div class="mt8">${[['bolt', 'green-soft', 'green-text', 'Ужесточения — сразу', 'Лимиты, запреты, охлаждение вверх'], ['hourglass_top', 'amber-soft', 'amber-text', `Послабления — пауза ${cool} ч`, 'Правила, часы, конфиг, выход'], ['lock', 'paper2', 'ink500', 'После паузы — цитата', 'Случайная цитата стоиков']].map(([ic, bg, fg, t1, t2]) => `<div class="row gap10" style="padding:7px 0">${tile(ic, bg, fg, 36, { radius: 12, iconSize: 19 })}<div><div class="b fs12">${t1}</div><div class="med fs105 muted" style="margin-top:2px">${t2}</div></div></div>`).join('')}</div>
+      <div class="mt8">${[['bolt', 'green-soft', 'green-text', 'Ужесточения — сразу', 'Лимиты, запреты, охлаждение вверх'], ['hourglass_top', 'amber-soft', 'amber-text', `Послабления — пауза ${cool} ч`, 'Правила, часы, конфиг, выход'], ['lock', 'paper2', 'ink500', 'После паузы — подтверждение', 'Подтверждение изменения']].map(([ic, bg, fg, t1, t2]) => `<div class="row gap10" style="padding:7px 0">${tile(ic, bg, fg, 36, { radius: 12, iconSize: 19 })}<div><div class="b fs12">${t1}</div><div class="med fs105 muted" style="margin-top:2px">${t2}</div></div></div>`).join('')}</div>
     </div>
     <div class="card" style="padding:18px 20px;border-radius:24px">
       <div class="eb fs15">Текущее состояние</div>
@@ -460,23 +443,23 @@ function modeScreen() {
     left = `<div class="${strict ? 'hero-dark' : 'hero-lime'}" style="padding:22px 24px;min-height:188px">
         <div class="row between">${tile('shield', strict ? 'lime' : 'ink', strict ? 'ink' : 'lime', 46, { radius: 15, iconSize: 25 })}${chip('АКТИВЕН', strict ? { bg: 'lime', fg: 'ink', md: true } : { bg: 'ink', fg: 'lime', md: true })}</div>
         <div class="eb" style="font-size:30px;margin-top:12px;${strict ? 'color:#fff' : ''}">${strict ? 'Строгий режим' : 'Мягкий режим'}</div>
-        <div class="sb fs13" style="margin-top:8px;color:${strict ? '#C9D4C1' : '#27301B'}">${strict ? 'Послабления — через паузу, Стража и цитату. Ужесточения — сразу.' : 'Изменения правил применяются сразу, без паузы и цитаты.'}</div>
+        <div class="sb fs13" style="margin-top:8px;color:${strict ? '#C9D4C1' : '#27301B'}">${strict ? 'Послабления — через паузу, Стража и подтверждение. Ужесточения — сразу.' : 'Изменения правил применяются сразу, без паузы и подтверждения.'}</div>
       </div>
       <div class="card mt12" style="padding:16px 20px;border-radius:22px"><div class="row gap12">${tile('power_settings_new', strict ? 'lime' : 'lime-soft', 'ink', 42, { radius: 14, iconSize: 22 })}<div class="grow"><div class="eb fs145">Контроль включён</div><div class="med fs115 muted" style="margin-top:2px">Следит за экраном</div></div>${toggle(true, 'mode-toggle')}</div></div>
       ${sectionLabel('Режим работы')}
       <div class="row gap12">
         <div class="card soft" style="flex:1;padding:16px;border-radius:24px;${!strict ? 'background:var(--lime-wash);border:1.5px solid var(--lime-deep)' : ''}">
           <div class="row between">${tile('bolt', !strict ? 'lime' : 'paper2', !strict ? 'ink' : 'ink500', 38, { radius: 12, iconSize: 21 })}${!strict ? chip('Активен', { bg: 'ink', fg: 'lime' }) : ''}</div>
-          <div class="eb fs155" style="margin-top:12px">Мягкий режим</div><div class="med fs115 muted" style="margin-top:6px;line-height:1.4">Изменения сразу. Без паузы и цитаты.</div>
+          <div class="eb fs155" style="margin-top:12px">Мягкий режим</div><div class="med fs115 muted" style="margin-top:6px;line-height:1.4">Изменения сразу. Без паузы и подтверждения.</div>
           ${strict ? `<div class="mt10">${btn('Вернуть мягкий режим', 'ask-demo', { variant: 'secondary', sm: true, full: true, icon: 'arrow_forward', center: true })}</div>` : ''}
         </div>
         <div class="card soft" style="flex:1;padding:16px;border-radius:24px;${strict ? 'background:var(--lime-wash);border:1.5px solid var(--lime-deep)' : ''}">
           <div class="row between">${tile('shield', strict ? 'ink' : 'paper2', strict ? 'lime' : 'ink500', 38, { radius: 12, iconSize: 21 })}${strict ? chip('Активен', { bg: 'ink', fg: 'lime' }) : ''}</div>
-          <div class="eb fs155" style="margin-top:12px">Строгий</div><div class="med fs115 muted" style="margin-top:6px;line-height:1.4">Ужесточения — сразу. Послабления — пауза, Страж, цитата.</div>
+          <div class="eb fs155" style="margin-top:12px">Строгий</div><div class="med fs115 muted" style="margin-top:6px;line-height:1.4">Ужесточения — сразу. Послабления — пауза, Страж, подтверждение.</div>
           ${!strict ? `<div class="mt10">${btn('Включить строгий режим', 'ask-strict', { variant: 'secondary', sm: true, full: true, icon: 'arrow_forward', center: true })}</div>` : ''}
         </div>
       </div>
-      <div class="mt14">${strict ? note(`Любое послабление — возврат в мягкий режим, выключение, изменение правил, часов или конфига — ждёт ${cool} ч и подтверждения цитатой.`, 'amber', 'hourglass_top') : note('Ужесточения применяются сразу, без паузы. Строгий режим можно включить в любой момент.', 'gray', 'bolt')}</div>
+      <div class="mt14">${strict ? note(`Любое послабление — возврат в мягкий режим, выключение, изменение правил, часов или конфига — ждёт ${cool} ч и подтверждения.`, 'amber', 'hourglass_top') : note('Ужесточения применяются сразу, без паузы. Строгий режим можно включить в любой момент.', 'gray', 'bolt')}</div>
       ${pending ? `<div class="mt12">${note('Есть отложенное изменение: «' + pending.summary + '». Сначала завершите или отмените его.', 'amber', 'hourglass_top')}</div>` : ''}
       <div class="mt16">${strict ? btn('Выключить контроль', 'ask-off', { variant: 'primary', full: true, lg: true, data: {} }) : btn('Включить строгий режим', 'ask-strict', { variant: 'primary', full: true, lg: true })}</div>
       <button type="button" class="btn link" style="display:flex;margin:12px auto 0" data-action="${strict ? 'ask-demo' : 'ask-off'}">${strict ? 'Вернуться в мягкий режим' : 'Выключить контроль'}</button>`;
@@ -821,7 +804,7 @@ function configScreen() {
         ${f.type === 'bool' ? configFieldInput(f, f.value) : `<div class="cfg-box">${configFieldInput(f, f.value)}</div>`}
       </div>`; }).join('')}
     </div>
-    <div class="mt14">${note(changedKeys.length ? `Черновик: изменено ${changedKeys.length} ${plural(changedKeys.length, 'параметр', 'параметра', 'параметров')}. Ужесточения в строгом режиме применяются после цитаты, послабления — через охлаждение.` : 'Измените нужные параметры — предпросмотр и применение появятся справа.', changedKeys.length ? 'amber' : 'gray', changedKeys.length ? 'bolt' : 'info')}</div>
+    <div class="mt14">${note(changedKeys.length ? `Черновик: изменено ${changedKeys.length} ${plural(changedKeys.length, 'параметр', 'параметра', 'параметров')}. Ужесточения в строгом режиме применяются сразу, послабления — через охлаждение и подтверждение.` : 'Измените нужные параметры — предпросмотр и применение появятся справа.', changedKeys.length ? 'amber' : 'gray', changedKeys.length ? 'bolt' : 'info')}</div>
     <div class="row gap12 mt16">${btn('Проверить и применить', 'cfg-apply', { variant: 'primary', full: true, lg: true, disabled: !changedKeys.length || !!S.ui.cfgBusy })}${btn('Сбросить', 'cfg-reset', { variant: 'secondary', center: true, sm: true, icon: null, disabled: !changedKeys.length })}</div>
     <div class="page-foot-note">Мягкий режим применяет изменения сразу, строгий — по правилам ужесточений и послаблений.</div>
   </div>`;
@@ -834,7 +817,7 @@ function configScreen() {
     </div>
     <div class="card" style="padding:18px 20px;border-radius:24px">
       <div class="eb fs15">Что произойдёт</div>
-      <div class="mt8">${[['bolt', 'green-text', 'Ужесточения — сразу, после цитаты в строгом режиме'], ['hourglass_bottom', 'ink400', `Послабления — пауза ${(((cfg().cooldowns || {}).hours) ?? 24)} ч и цитата`], ['lock', 'ink400', 'В мягком режиме — применяется сразу']].map(([ic, cl, t]) => `<div class="row gap10" style="padding:6px 0">${ms(ic, 18, 'c-' + cl)}<span class="sb fs115 c-ink700">${t}</span></div>`).join('')}</div>
+      <div class="mt8">${[['bolt', 'green-text', 'Ужесточения — сразу'], ['hourglass_bottom', 'ink400', `Послабления — пауза ${(((cfg().cooldowns || {}).hours) ?? 24)} ч и подтверждение`], ['lock', 'ink400', 'В мягком режиме — применяется сразу']].map(([ic, cl, t]) => `<div class="row gap10" style="padding:6px 0">${ms(ic, 18, 'c-' + cl)}<span class="sb fs115 c-ink700">${t}</span></div>`).join('')}</div>
       <div class="divider" style="margin-bottom:8px"></div>
       <div class="sb c-amber-text fs105">Более частая проверка расходует больше токенов API</div>
     </div>

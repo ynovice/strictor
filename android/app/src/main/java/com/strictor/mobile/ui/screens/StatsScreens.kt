@@ -237,7 +237,7 @@ fun eventMeta(kind: String): Triple<String, androidx.compose.ui.graphics.vector.
     "policy_applied_demo" -> Triple("Правило применено (мягкий режим)", Icons.Rounded.Bolt, StrictorColors.LimeSoft to StrictorColors.Ink)
     "policy_applied" -> Triple("Правило применено", Icons.Rounded.VerifiedUser, StrictorColors.GreenSoft to StrictorColors.GreenText)
     "policy_pending" -> Triple("Отложенное изменение", Icons.Rounded.HourglassBottom, StrictorColors.AmberSoft to StrictorColors.AmberText)
-    "pending_confirmed" -> Triple("Подтверждено цитатой", Icons.Rounded.Key, StrictorColors.GreenSoft to StrictorColors.GreenText)
+    "pending_confirmed" -> Triple("Подтверждено", Icons.Rounded.Key, StrictorColors.GreenSoft to StrictorColors.GreenText)
     "pending_cancelled" -> Triple("Изменение отменено", Icons.Rounded.Close, StrictorColors.Paper2 to StrictorColors.Ink500)
     "change_rejected" -> Triple("Изменение отклонено", Icons.Rounded.GppBad, StrictorColors.RedSoft to StrictorColors.RedText)
     "mode_changed" -> Triple("Смена режима", Icons.Rounded.Shield, StrictorColors.Ink to StrictorColors.Lime)

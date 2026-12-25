@@ -67,7 +67,7 @@ fun PendingChangeScreen(vm: MainViewModel, onBack: () -> Unit, onOpenConfirm: ()
                     color = if (ready) StrictorColors.Lime else StrictorColors.White,
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(if (ready) "Охлаждение завершено — можно подтвердить цитатой" else "До возможности подтвердить: ${TimeUtil.formatTs(pending.notBeforeTs)}", fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, color = if (ready) StrictorColors.Lime else Color(0xFFC9D4C1))
+                Text(if (ready) "Охлаждение завершено — можно подтвердить" else "До возможности подтвердить: ${TimeUtil.formatTs(pending.notBeforeTs)}", fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, color = if (ready) StrictorColors.Lime else Color(0xFFC9D4C1))
                 Spacer(Modifier.height(10.dp))
                 StrictorProgress(
                     progress = if (pending.notBeforeTs > pending.createdTs) (1f - (remaining / (pending.notBeforeTs - pending.createdTs)).toFloat()).coerceIn(0f, 1f) else 1f,
@@ -117,12 +117,12 @@ fun PendingChangeScreen(vm: MainViewModel, onBack: () -> Unit, onOpenConfirm: ()
         }
         Spacer(Modifier.height(12.dp))
         InfoNote(
-            "После охлаждения нужно ввести цитату стоиков (попыток: ${state.config.confirmation.maxAttempts}). Изменение не применится само — только по вашему подтверждению.",
+            "После охлаждения нужно подтвердить изменение (попыток: ${state.config.confirmation.maxAttempts}). Оно не применится само — только по вашему подтверждению.",
             icon = Icons.Rounded.Info, bg = StrictorColors.Paper2, fg = StrictorColors.Ink500,
         )
         Spacer(Modifier.height(18.dp))
         StrictorButton(
-            if (ready) "Подтвердить цитатой" else "Ждём ${TimeUtil.formatRemaining(remaining).take(5)}",
+            if (ready) "Подтвердить" else "Ждём ${TimeUtil.formatRemaining(remaining).take(5)}",
             onClick = onOpenConfirm, enabled = ready, icon = Icons.Rounded.Key, modifier = Modifier.fillMaxWidth(), height = 56.dp,
         )
         Spacer(Modifier.height(10.dp))
@@ -206,9 +206,9 @@ fun ConfirmQuoteScreen(vm: MainViewModel, onBack: () -> Unit, onDone: () -> Unit
 
         Text("Момент ясности", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, color = StrictorColors.Ink)
         Spacer(Modifier.height(4.dp))
-        Text("Чтобы применить «${pending?.summary ?: "изменение"}», перепечатайте цитату без ошибок в словах.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, lineHeight = 19.sp, color = StrictorColors.Ink500)
+        Text("Чтобы применить «${pending?.summary ?: "изменение"}», введите текст для подтверждения без ошибок в словах.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, lineHeight = 19.sp, color = StrictorColors.Ink500)
         Spacer(Modifier.height(12.dp))
-        QuoteCard(quote = quote, statueRes = com.strictor.mobile.R.drawable.statue_augustus, kicker = "ЦИТАТА ДЛЯ ПОДТВЕРЖДЕНИЯ")
+        QuoteCard(quote = quote, statueRes = com.strictor.mobile.R.drawable.statue_augustus, kicker = "ТЕКСТ ДЛЯ ПОДТВЕРЖДЕНИЯ")
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             StatusChip("Попыток: $attemptsLeft из ${cfg.maxAttempts}", if (attemptsLeft <= 1) StrictorColors.RedSoft else StrictorColors.Paper2, if (attemptsLeft <= 1) StrictorColors.RedText else StrictorColors.Ink500, height = 28.dp)
@@ -219,7 +219,7 @@ fun ConfirmQuoteScreen(vm: MainViewModel, onBack: () -> Unit, onDone: () -> Unit
         OutlinedTextField(
             value = typed, onValueChange = { if (!exhausted) { typed = it.take(400); error = null } },
             enabled = !exhausted, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 5,
-            placeholder = { Text("Введите цитату…", fontFamily = Manrope, fontSize = 14.sp, color = StrictorColors.Ink400) },
+            placeholder = { Text("Введите текст…", fontFamily = Manrope, fontSize = 14.sp, color = StrictorColors.Ink400) },
             shape = RoundedCornerShape(20.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = StrictorColors.Ink, unfocusedBorderColor = StrictorColors.Line,
@@ -253,10 +253,10 @@ fun ConfirmQuoteScreen(vm: MainViewModel, onBack: () -> Unit, onDone: () -> Unit
                             }
                         }
                     }
-                    Quotes.normalize(typed).isEmpty() -> error = "Введите цитату — пустое поле не принимается."
+                    Quotes.normalize(typed).isEmpty() -> error = "Введите текст — пустое поле не принимается."
                     else -> {
                         attemptsLeft -= 1
-                        error = if (attemptsLeft <= 0) "Попытки исчерпаны. Изменение остаётся отложенным — вернитесь на экран ожидания." else "Цитата не совпадает. Проверьте текст и попробуйте ещё раз."
+                        error = if (attemptsLeft <= 0) "Попытки исчерпаны. Изменение остаётся отложенным — вернитесь на экран ожидания." else "Текст не совпадает. Проверьте ввод и попробуйте ещё раз."
                     }
                 }
             },

@@ -741,7 +741,7 @@ class GuiBridge:
                 self._challenges.pop(str(challenge_id), None)
         if left <= 0:
             return {"ok": True, "matched": False, "exhausted": True, "attempts_left": 0, "error": {"code": "attempts_exhausted", "user": "Попытки исчерпаны. Действие отменено."}}
-        return {"ok": True, "matched": False, "exhausted": False, "attempts_left": left, "attempt": ch["max_attempts"] - left + 1, "error": {"code": "quote_mismatch", "user": f"Цитата не совпала. Осталось {left} {_attempt_word(left)}."}}
+        return {"ok": True, "matched": False, "exhausted": False, "attempts_left": left, "attempt": ch["max_attempts"] - left + 1, "error": {"code": "quote_mismatch", "user": f"Текст подтверждения не совпал. Осталось {left} {_attempt_word(left)}."}}
 
     @_api
     def quote_cancel(self, challenge_id: str) -> dict[str, Any]:
@@ -1070,12 +1070,13 @@ class GuiBridge:
             "install_dir": (info.get("install_dir") or "") if info.get("installed") else "",
             "autostart": bool(info.get("autostart")),
             "whats_new": [
+                "Категории: «Вне категорий» и экран «Категории» без лишних блоков",
                 "Проверка обновлений идёт напрямую через github.com — без лимитов GitHub API",
                 "Кнопка удаления убрана из окна Strictor — приложение удаляется только через меню «Пуск»",
                 "Установка как обычного приложения Windows: меню «Пуск», автозапуск",
                 "Единый интерфейс с мобильным приложением: те же разделы и сценарии",
                 "Чат со Стражем: правила словами, diff и локальные команды",
-                "Охлаждение и подтверждение цитатой",
+                "Охлаждение и подтверждение",
                 "Статистика, события и диагностика Windows",
             ],
         }

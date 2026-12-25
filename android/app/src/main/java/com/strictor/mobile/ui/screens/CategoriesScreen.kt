@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -58,10 +57,10 @@ fun CategoriesScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPending: () ->
         Spacer(Modifier.height(6.dp))
         LimeHero(Modifier.fillMaxWidth().height(118.dp)) {
             Column(Modifier.padding(20.dp)) {
-                Text("Категории классификатора", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, color = StrictorColors.Ink)
+                Text("Категории", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, color = StrictorColors.Ink)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Нейросеть выбирает только из этого списка. «Нейтральное» удалить нельзя.",
+                    "Нейросеть выбирает только из этого списка.",
                     fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, lineHeight = 17.sp, color = Color(0xFF27301B),
                 )
             }
@@ -86,21 +85,13 @@ fun CategoriesScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPending: () ->
                         )
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(c.name, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = StrictorColors.Ink)
-                                if (c.id == Categories.FIXED_ID) {
-                                    Spacer(Modifier.width(6.dp))
-                                    StatusChip("НЕ УДАЛЯЕТСЯ", StrictorColors.Paper2, StrictorColors.Ink400, height = 20.dp, fontSize = 9.sp)
-                                }
-                            }
+                            Text(c.name, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = StrictorColors.Ink)
                             Text(
                                 (if (leisure) "Контролируемая" else "Всегда разрешена") + " · ${c.id}",
                                 fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, color = StrictorColors.Ink500,
                             )
                         }
-                        if (c.id == Categories.FIXED_ID) {
-                            Icon(Icons.Rounded.Lock, null, tint = StrictorColors.Ink300, modifier = Modifier.size(20.dp))
-                        } else {
+                        if (c.id != Categories.FIXED_ID) {
                             CircleIconButton(Icons.Rounded.Delete, onClick = {
                                 apply(buildJsonObject { put("op", "remove_category"); put("id", c.id) })
                             }, size = 36.dp, border = null, fg = StrictorColors.Ink400)

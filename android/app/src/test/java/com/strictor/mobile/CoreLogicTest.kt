@@ -400,7 +400,7 @@ class CoreLogicTest {
             pol.categories.map { it.id },
         )
         assertEquals(
-            listOf("Игры", "Развлечения", "Музыка", "Образование", "Работа", "Общение", "Нейтральное"),
+            listOf("Игры", "Развлечения", "Музыка", "Образование", "Работа", "Общение", "Вне категорий"),
             pol.categories.map { it.name },
         )
         assertEquals(
@@ -446,10 +446,10 @@ class CoreLogicTest {
 
         for ((opJson, code) in listOf(
             op("remove_category", "id" to JsonPrimitive("neutral")) to "category_protected",
-            op("remove_category", "id" to JsonPrimitive("Нейтральное")) to "category_protected",
+            op("remove_category", "id" to JsonPrimitive("Вне категорий")) to "category_protected",
             op("remove_category", "id" to JsonPrimitive("missing")) to "category_not_found",
             op("add_category", "name" to JsonPrimitive("игры"), "kind" to JsonPrimitive("leisure")) to "category_exists",
-            op("add_category", "name" to JsonPrimitive("Нейтральное"), "kind" to JsonPrimitive("allowed")) to "category_exists",
+            op("add_category", "name" to JsonPrimitive("Вне категорий"), "kind" to JsonPrimitive("allowed")) to "category_exists",
             op("add_category", "name" to JsonPrimitive("   "), "kind" to JsonPrimitive("leisure")) to "invalid_category_name",
             op("add_category", "name" to JsonPrimitive("x".repeat(41)), "kind" to JsonPrimitive("leisure")) to "invalid_category_name",
             op("add_category", "name" to JsonPrimitive("Тест"), "kind" to JsonPrimitive("other")) to "invalid_category_kind",
@@ -624,6 +624,15 @@ class CoreLogicTest {
             pol.categories.map { it.id },
         )
         assertEquals("Общение", pol.categories.first { it.id == "communication" }.name)
+        assertEquals("Вне категорий", pol.categories.first { it.id == "neutral" }.name)
+
+        val renamed = Policy(categories = Categories.defaultCategories().map {
+            if (it.id == "neutral") it.copy(name = "Нейтральное") else it
+        })
+        val renamedMigrated = migrateLegacyPolicyJson(AppJson.encodeToJsonElement(Policy.serializer(), renamed)).jsonObject
+        val renamedPol = AppJson.decodeFromJsonElement(Policy.serializer(), renamedMigrated)
+        assertEquals("Вне категорий", renamedPol.categories.first { it.id == "neutral" }.name)
+
         assertNull(pol.allowances.get("communication"))
 
         val custom = Policy(

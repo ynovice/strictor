@@ -16,7 +16,7 @@ object Texts {
         "entertainment" to "Развлечения",
         "music" to "Музыка",
         "communication" to "Общение",
-        "neutral" to "Нейтральное",
+        "neutral" to "Вне категорий",
         "offline" to "Офлайн",
     )
 
@@ -87,10 +87,10 @@ object Texts {
             "protected_hours_relaxed" -> "защищённые часы сокращены или сдвинуты (контроль в это время ослабнет)"
             "mode_unchanged" -> if (p.str("mode") == "strict") "уже строгий режим" else "уже мягкий режим"
             "mode_tightened" -> "переход в строгий режим (сразу, без паузы)"
-            "mode_relaxed" -> "возврат в мягкий режим (охлаждение ${TimeUtil.formatCooldownHours(effect.cooldownHours)}, затем подтверждение цитатой)"
+            "mode_relaxed" -> "возврат в мягкий режим (охлаждение ${TimeUtil.formatCooldownHours(effect.cooldownHours)}, затем подтверждение)"
             "control_off_noop" -> "контроль уже выключен"
             "control_off_relaxed" -> if (p.str("was_mode") == "strict") {
-                "выключение контроля (охлаждение ${TimeUtil.formatCooldownHours(effect.cooldownHours)}, затем подтверждение цитатой; следующее включение — мягкий режим с прежними правилами)"
+                "выключение контроля (охлаждение ${TimeUtil.formatCooldownHours(effect.cooldownHours)}, затем подтверждение; следующее включение — мягкий режим с прежними правилами)"
             } else "выключение контроля (сразу, мягкий режим)"
             "control_on" -> "контроль включён (мягкий режим с прежними правилами)"
             else -> {
@@ -169,7 +169,7 @@ object Texts {
             "too_many_categories" -> "слишком много категорий (максимум ${p.int("max") ?: 30})"
             "category_exists" -> "категория ${p.str("name") ?: p.str("id") ?: "?"} уже существует"
             "category_not_found" -> "категория ${p.str("id") ?: "?"} не найдена"
-            "category_protected" -> "категорию «Нейтральное» удалить нельзя"
+            "category_protected" -> "категорию «Вне категорий» удалить нельзя"
             "invalid_deny_days" -> "days: " + fieldReason(p)
             "invalid_deny_window" -> "window: " + fieldReason(p)
             "invalid_content_hint" -> "content_hint должен быть строкой до 300 символов"

@@ -98,7 +98,7 @@ fun ModeScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPending: () -> Unit)
                     }
                     Spacer(Modifier.height(10.dp))
                     Text("Строгий режим", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 25.sp, color = StrictorColors.White)
-                    Text("Послабления — через Стража, охлаждение и цитату.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color(0xFFC9D4C1))
+                    Text("Послабления — через Стража, охлаждение и подтверждение.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color(0xFFC9D4C1))
                 }
             }
             else -> LimeHero(Modifier.fillMaxWidth().height(150.dp)) {
@@ -110,7 +110,7 @@ fun ModeScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPending: () -> Unit)
                     }
                     Spacer(Modifier.height(10.dp))
                     Text("Мягкий режим", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 25.sp, color = StrictorColors.Ink)
-                    Text("Изменения правил применяются сразу, без паузы и цитаты.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color(0xFF27301B))
+                    Text("Изменения правил применяются сразу, без паузы и подтверждения.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color(0xFF27301B))
                 }
             }
         }
@@ -118,13 +118,13 @@ fun ModeScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPending: () -> Unit)
         SectionLabel("Режимы")
         ModeInfoCard(
             title = "Мягкий режим", icon = Icons.Rounded.Bolt,
-            points = listOf("Изменения из чата и экранов применяются сразу", "Охлаждение и цитата не требуются", "Можно свободно настроить правила"),
+            points = listOf("Изменения из чата и экранов применяются сразу", "Охлаждение и подтверждение не требуются", "Можно свободно настроить правила"),
             active = enabled && !strict, dark = false,
         )
         Spacer(Modifier.height(10.dp))
         ModeInfoCard(
             title = "Строгий режим", icon = Icons.Rounded.Shield,
-            points = listOf("Послабления проверяет Страж и откладывает на охлаждение", "Применение — только после ввода цитаты стоиков", "Ужесточения применяются сразу"),
+            points = listOf("Послабления проверяет Страж и откладывает на охлаждение", "Применение — только после подтверждения", "Ужесточения применяются сразу"),
             active = enabled && strict, dark = true,
         )
         Spacer(Modifier.height(16.dp))
@@ -139,7 +139,7 @@ fun ModeScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPending: () -> Unit)
             Spacer(Modifier.height(10.dp))
             StrictorButton("Выключить контроль", onClick = { handle(vm.controlOff()) }, variant = ButtonVariant.DangerSoft, icon = Icons.Rounded.PowerSettingsNew, centered = true, height = 48.dp, enabled = state.pending == null, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
-            InfoNote("Послабление ждёт ${state.config.cooldowns.hours} ч и подтверждения цитатой.", icon = Icons.Rounded.Info)
+            InfoNote("Послабление ждёт ${state.config.cooldowns.hours} ч и подтверждения.", icon = Icons.Rounded.Info)
         } else if (enabled && !strict) {
             StrictorButton("Включить строгий режим", onClick = { handle(vm.setMode("strict")) }, variant = ButtonVariant.Primary, icon = Icons.Rounded.Shield, centered = true, height = 54.dp, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
@@ -659,7 +659,7 @@ fun ConfigScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPending: () -> Uni
     Column(Modifier.fillMaxSize().background(StrictorColors.Paper).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         ScreenHeader("Параметры", onBack = onBack, fontSize = 23.sp)
         Spacer(Modifier.height(4.dp))
-        InfoNote("Послабления в строгом режиме ждут охлаждения и цитаты. Доверенные приложения, категории и охлаждение — на отдельных экранах.", icon = Icons.Rounded.Settings, bg = StrictorColors.Paper2, fg = StrictorColors.Ink500)
+        InfoNote("Послабления в строгом режиме ждут охлаждения и подтверждения. Доверенные приложения, категории и охлаждение — на отдельных экранах.", icon = Icons.Rounded.Settings, bg = StrictorColors.Paper2, fg = StrictorColors.Ink500)
         Spacer(Modifier.height(10.dp))
 
         val groups = configKeys.groupBy { it.key.substringBefore(".") }
@@ -710,7 +710,7 @@ fun ConfigScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPending: () -> Uni
                         }
                         if (preview.requiresCooling && state.runtime.mode == "strict") {
                             Spacer(Modifier.height(8.dp))
-                            InfoNote("Есть послабление. В строгом режиме — охлаждение ${TimeUtil.formatCooldownHours(preview.cooldownHours)} и подтверждение цитатой.", icon = Icons.Rounded.HourglassBottom)
+                            InfoNote("Есть послабление. В строгом режиме — охлаждение ${TimeUtil.formatCooldownHours(preview.cooldownHours)} и подтверждение.", icon = Icons.Rounded.HourglassBottom)
                         } else if (preview.hasRelaxation && state.runtime.mode == "demo") {
                             Spacer(Modifier.height(8.dp))
                             InfoNote("Послабление применится сразу: сейчас мягкий режим.", icon = Icons.Rounded.Bolt, bg = StrictorColors.LimeWash, fg = StrictorColors.Ink, border = Color(0xFFD9EAA0))
@@ -756,7 +756,7 @@ private fun sectionLabel(section: String): String = when (section) {
     "monitor" -> "Мониторинг"
     "overlay" -> "Оверлей"
     "fail_closed" -> "Без интернета"
-    "confirmation" -> "Подтверждение цитатой"
+    "confirmation" -> "Подтверждение"
     "updates" -> "Обновления"
     else -> section
 }
@@ -916,9 +916,9 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Triple(Icons.Rounded.AutoAwesome, "Классификация экрана", "Страж понимает, что происходит на экране, и относит это к категории."),
                     Triple(Icons.Rounded.Schedule, "Защищённые часы", "Расписание по дням недели, когда контролируемые категории запрещены."),
                     Triple(Icons.Rounded.ChatBubbleOutline, "ИИ-чат со Стражем", "Правила меняются словами; Страж проверяет послабления в строгом режиме."),
-                    Triple(Icons.Rounded.HourglassBottom, "Охлаждение и цитата", "Послабления ждут паузу и подтверждаются цитатой стоиков."),
+                    Triple(Icons.Rounded.HourglassBottom, "Охлаждение и подтверждение", "Послабления ждут паузу и требуют подтверждения."),
                     Triple(Icons.Rounded.CloudOff, "Без интернета", "Если DeepSeek недоступен, доверенные приложения работают, остальные блокируются."),
-                    Triple(Icons.Rounded.Block, "Экран «Момент ясности»", "Полноэкранный экран с цитатой и кнопкой «Свернуть»."),
+                    Triple(Icons.Rounded.Block, "Экран «Момент ясности»", "Полноэкранный экран с текстом и кнопкой «Свернуть»."),
                 ).forEachIndexed { i, (icon, title, desc) ->
                     Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.Top) {
                         IconTile(icon, StrictorColors.LimeSoft, StrictorColors.Ink, size = 36.dp, corner = 12.dp, iconSize = 19.dp)

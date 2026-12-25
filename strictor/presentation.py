@@ -26,7 +26,7 @@ CATEGORY_LABELS = {
     "entertainment": "Развлечения",
     "music": "Музыка",
     "communication": "Общение",
-    "neutral": "Нейтральное",
+    "neutral": "Вне категорий",
     "offline": "Нет связи с ИИ",
 }
 WEEKDAYS_SHORT = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
@@ -52,7 +52,7 @@ CONFIG_LABELS = {
     "monitor.cache_ttl_entertainment_seconds": "Повторная проверка: развлечения, с",
     "monitor.cache_ttl_browser_seconds": "Повторная проверка: браузеры, с",
     "monitor.cache_ttl_work_seconds": "Повторная проверка: работа и обучение, с",
-    "monitor.cache_ttl_neutral_seconds": "Повторная проверка: нейтрально, с",
+    "monitor.cache_ttl_neutral_seconds": "Повторная проверка: вне категорий, с",
     "monitor.cache_ttl_trusted_seconds": "Повторная проверка: доверенные процессы, с",
     "monitor.trusted_processes": "Доверенные процессы (работа и Windows)",
     "overlay.lock_seconds": "Блокировка кнопок оверлея, с",
@@ -62,9 +62,9 @@ CONFIG_LABELS = {
     "fail_closed.grace_seconds": "Ожидание при недоступности API, с",
     "fail_closed.backoff_initial_seconds": "Повтор запроса к API: начальная пауза, с",
     "fail_closed.backoff_max_seconds": "Повтор запроса к API: максимальная пауза, с",
-    "confirmation.max_attempts": "Попыток ввода цитаты",
-    "confirmation.quote_min_chars": "Минимальная длина цитаты",
-    "confirmation.quote_max_chars": "Максимальная длина цитаты",
+    "confirmation.max_attempts": "Попыток подтверждения",
+    "confirmation.quote_min_chars": "Минимальная длина текста подтверждения",
+    "confirmation.quote_max_chars": "Максимальная длина текста подтверждения",
     "cooldowns.hours": "Охлаждение, ч",
     "updates.repo": "GitHub-репозиторий обновлений (owner/name)",
 }
@@ -323,7 +323,7 @@ def pending_message(pending: dict[str, Any], lead: str, color: bool = False) -> 
         ),
         render_styled_line([(f"Суть: {pending_summary(pending)}", None)], color=color),
         render_styled_line(
-            [("Проверить: strictor pending · Подтвердить после паузы: strictor confirm (перепечатка цитаты) · Отменить: strictor cancel", None)],
+            [("Проверить: strictor pending · Подтвердить после паузы: strictor confirm (подтверждение изменения) · Отменить: strictor cancel", None)],
             color=color,
         ),
     ]
@@ -335,7 +335,7 @@ def pending_created_message(pending: dict[str, Any], color: bool = False) -> str
         f"⏳ Послабление контроля отложено до {format_local_ts(float(pending['not_before_ts']))} "
         f"(охлаждение {format_cooldown_hours(float(pending['cooldown_hours']))})."
     )
-    hint = "Проверить: strictor pending · Подтвердить после паузы: strictor confirm (перепечатка цитаты) · Отменить: strictor cancel"
+    hint = "Проверить: strictor pending · Подтвердить после паузы: strictor confirm (подтверждение изменения) · Отменить: strictor cancel"
     return "\n".join([
         render_styled_line([(head, FIGMA_AMBER), (" Правила пока не изменены.", None)], color=color),
         render_styled_line([(hint, None)], color=color),
@@ -360,7 +360,7 @@ def render_pending(pending: dict[str, Any] | None, now_ts: float | None = None, 
         lines.append([(f"Подтвердить можно после {format_local_ts(not_before)} (осталось {left}).", FIGMA_AMBER)])
         lines.append([("Проверить: strictor pending · Подтвердить: strictor confirm (после паузы) · Отменить: strictor cancel", None)])
     else:
-        lines.append([("Пауза истекла. Подтвердите изменение цитатой: strictor confirm · Отменить: strictor cancel", FIGMA_GREEN)])
+        lines.append([("Пауза истекла. Подтвердите изменение: strictor confirm · Отменить: strictor cancel", FIGMA_GREEN)])
     return _render_styled_lines(lines, base_fg=FIGMA_TEXT, bg=FIGMA_BG, color=color)
 
 
@@ -443,7 +443,7 @@ def effect_text(effect: dict[str, Any], category_labels: dict[str, str] | None =
     if code == "mode_relaxed":
         return (
             "возврат в мягкий режим (охлаждение "
-            f"{format_cooldown_hours(float(effect.get('cooldown_hours', 0)))}, затем подтверждение цитатой)"
+            f"{format_cooldown_hours(float(effect.get('cooldown_hours', 0)))}, затем подтверждение)"
         )
     if code == "control_off_noop":
         return "контроль уже выключен"
@@ -451,10 +451,10 @@ def effect_text(effect: dict[str, Any], category_labels: dict[str, str] | None =
         cd = format_cooldown_hours(float(effect.get("cooldown_hours", 0)))
         if p.get("was_mode") == "strict":
             return (
-                f"выключение контроля (охлаждение {cd}, затем подтверждение цитатой; "
+                f"выключение контроля (охлаждение {cd}, затем подтверждение; "
                 "следующее включение — мягкий режим с прежними правилами)"
             )
-        return f"выключение контроля (в строгом режиме ожидало бы охлаждения {cd} и подтверждения цитатой)"
+        return f"выключение контроля (в строгом режиме ожидало бы охлаждения {cd} и подтверждения)"
     return code or "изменение"
 
 
@@ -489,7 +489,7 @@ def demo_strict_note(has_relaxation: bool, cooldown_hours: float, color: bool = 
     if has_relaxation:
         text = (
             f"ℹ В строгом режиме это изменение ожидало бы охлаждения {format_cooldown_hours(cooldown_hours)}, "
-            "проверки Стражем и подтверждения цитатой."
+            "проверки Стражем и подтверждения."
         )
     else:
         text = "ℹ В строгом режиме ужесточение применилось бы сразу (после проверки Стражем), без паузы."
@@ -630,7 +630,7 @@ def issue_text(issue: dict[str, Any]) -> str:
     elif code == "category_not_found":
         body = f"категория {p.get('id')!r} не найдена"
     elif code == "category_protected":
-        body = "категорию «Нейтральное» удалить нельзя"
+        body = "категорию «Вне категорий» удалить нельзя"
     elif code == "invalid_deny_days":
         body = "days: " + field_error_text(p.get("reason"))
     elif code == "invalid_deny_window":
@@ -1123,7 +1123,7 @@ def chat_reply_and_status(result: ChatResultView, color: bool = False) -> tuple[
         runtime = p.get("runtime") or {}
         if runtime.get("mode") == "strict":
             lines.append(styled_text(
-                "Режим переключён на строгий: теперь послабления требуют охлаждения и подтверждения цитатой.",
+                "Режим переключён на строгий: теперь послабления требуют охлаждения и подтверждения.",
                 FIGMA_GREEN, color=color,
             ))
         if runtime and runtime.get("enabled") is False:
@@ -1169,7 +1169,7 @@ def render_api_error(exc: APIError) -> str:
         issues = d.get("issues") or []
         return "; ".join(issue_text(i) for i in issues) or "Некорректные данные."
     if code == "quote_required":
-        return "Требуется подтверждение цитатой."
+        return "Требуется подтверждение."
     if code == "invalid_period":
         return "Некорректный период статистики."
     if code == "internal_error":

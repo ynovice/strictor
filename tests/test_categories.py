@@ -10,7 +10,7 @@ from PIL import Image
 
 from strictor.classifier import Verdict, build_classifier_messages
 from strictor.config import default_config
-from strictor.core.categories import policy_categories
+from strictor.core.categories import ensure_policy_categories, policy_categories
 from strictor.core.classifier import build_classifier_system_prompt
 from strictor.core.models import State
 from strictor.core.policy import apply_plan, evaluate_decision, quota_snapshot, validate_ops
@@ -37,9 +37,18 @@ def test_default_categories_include_communication_as_allowed():
         ("education", "Образование", "allowed"),
         ("work", "Работа", "allowed"),
         ("communication", "Общение", "allowed"),
-        ("neutral", "Нейтральное", "allowed"),
+        ("neutral", "Вне категорий", "allowed"),
     ]
     assert pol["allowances"] == {"gaming": None, "entertainment": None, "music": None}
+
+
+def test_old_neutral_name_is_renamed_to_out_of_categories():
+    pol = default_policy([])
+    neutral = next(c for c in pol["categories"] if c["id"] == "neutral")
+    neutral["name"] = "Нейтральное"
+    assert ensure_policy_categories(pol) is True
+    assert neutral["name"] == "Вне категорий"
+    assert ensure_policy_categories(pol) is False
 
 
 def test_music_is_a_controlled_category_with_allowance_and_protected_hours(tmp_path):
@@ -96,7 +105,7 @@ def test_category_validation_duplicates_limit_and_protected_neutral():
     now = 1_800_000_000.0
     for bad in (
         [{"op": "add_category", "name": "игры", "kind": "leisure"}],
-        [{"op": "add_category", "name": "Нейтральное", "kind": "allowed"}],
+        [{"op": "add_category", "name": "Вне категорий", "kind": "allowed"}],
         [{"op": "add_category", "name": "   ", "kind": "leisure"}],
         [{"op": "add_category", "name": "x" * 41, "kind": "leisure"}],
         [{"op": "add_category", "name": "Спорт", "kind": "other"}],
@@ -108,7 +117,7 @@ def test_category_validation_duplicates_limit_and_protected_neutral():
     # neutral cannot be removed by id or by display name
     for op in (
         {"op": "remove_category", "id": "neutral"},
-        {"op": "remove_category", "id": "Нейтральное"},
+        {"op": "remove_category", "id": "Вне категорий"},
     ):
         p = validate_ops(cfg, pol, rt, [op], now)
         assert not p.valid and p.issues[0].code == "category_protected"

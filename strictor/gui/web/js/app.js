@@ -352,7 +352,7 @@ async function sendChat(rawText) {
     return;
   }
   if (res.needs_quote && res.challenge) {
-    S.chat.messages.push({ role: 'guardian', text: 'Чтобы подтвердить изменение, введите цитату стоиков в окне подтверждения.' });
+    S.chat.messages.push({ role: 'guardian', text: 'Чтобы применить изменение, подтвердите его в окне подтверждения.' });
     if (res.challenge.kind === 'pending_confirm') { S.route.name = 'pending'; S.route.params = {}; }
     openChallenge(res.challenge);
     render();
@@ -846,13 +846,13 @@ async function submitQuote() {
   const typed = String(S.ui.quoteDraft || '').trim(); if (!typed) return;
   S.ui.quoteBusy = true; renderOverlayRoot();
   let res;
-  try { res = await call('quote_submit', ch.id, typed); } catch (e) { res = { ok: false, error: { user: 'Ошибка проверки цитаты: ' + (e && e.message ? e.message : e) } }; }
+  try { res = await call('quote_submit', ch.id, typed); } catch (e) { res = { ok: false, error: { user: 'Ошибка проверки подтверждения: ' + (e && e.message ? e.message : e) } }; }
   S.ui.quoteBusy = false;
-  if (!res || !res.ok) { S.ui.quoteError = errText(res, 'Не удалось проверить цитату'); renderOverlayRoot(); return; }
+  if (!res || !res.ok) { S.ui.quoteError = errText(res, 'Не удалось проверить подтверждение'); renderOverlayRoot(); return; }
   if (!res.matched) {
     if (res.exhausted) { closeChallenge(); showToast('Попытки исчерпаны. Действие отменено.', 'error', 4600); await refreshSnapshot(true); render(); return; }
     S.ui.challenge = { ...ch, attempts_left: res.attempts_left, attempt: res.attempt || ((ch.attempt || 1) + 1) };
-    S.ui.quoteError = (res.error && res.error.user) || 'Цитата не совпала.'; S.ui.quoteDraft = '';
+    S.ui.quoteError = (res.error && res.error.user) || 'Текст подтверждения не совпал.'; S.ui.quoteDraft = '';
     renderOverlayRoot(); setTimeout(() => { const el = document.getElementById('quote-input'); if (el) el.focus(); }, 40);
     return;
   }

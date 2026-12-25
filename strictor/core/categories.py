@@ -14,6 +14,7 @@ from typing import Any
 
 CATEGORY_KINDS = ("leisure", "allowed")
 FIXED_CATEGORY_ID = "neutral"
+OLD_NEUTRAL_NAMES = ("\u041d\u0435\u0439\u0442\u0440\u0430\u043b\u044c\u043d\u043e\u0435", "\u041d\u0435\u0439\u0442\u0440\u0430\u043b\u044c\u043d\u0430\u044f")
 MAX_CATEGORIES = 30
 MAX_CATEGORY_NAME = 40
 
@@ -24,7 +25,7 @@ DEFAULT_CATEGORIES: list[dict[str, str]] = [
     {"id": "education", "name": "\u041e\u0431\u0440\u0430\u0437\u043e\u0432\u0430\u043d\u0438\u0435", "kind": "allowed"},
     {"id": "work", "name": "\u0420\u0430\u0431\u043e\u0442\u0430", "kind": "allowed"},
     {"id": "communication", "name": "\u041e\u0431\u0449\u0435\u043d\u0438\u0435", "kind": "allowed"},
-    {"id": "neutral", "name": "\u041d\u0435\u0439\u0442\u0440\u0430\u043b\u044c\u043d\u043e\u0435", "kind": "allowed"},
+    {"id": "neutral", "name": "\u0412\u043d\u0435 \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u0439", "kind": "allowed"},
 ]
 
 # Shipped default set before "communication" was added; untouched policies with
@@ -208,6 +209,10 @@ def ensure_policy_categories(policy: dict[str, Any]) -> bool:
         if FIXED_CATEGORY_ID not in ids:
             fixed = next(c for c in DEFAULT_CATEGORIES if c["id"] == FIXED_CATEGORY_ID)
             cats.append(dict(fixed))
+            changed = True
+        neutral = next((c for c in cats if c.get("id") == FIXED_CATEGORY_ID), None)
+        if isinstance(neutral, dict) and str(neutral.get("name") or "").strip() in OLD_NEUTRAL_NAMES:
+            neutral["name"] = "\u0412\u043d\u0435 \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u0439"
             changed = True
         leisure_ids = [c["id"] for c in cats if c.get("kind") == "leisure"]
         al = policy.get("allowances")

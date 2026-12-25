@@ -131,7 +131,7 @@ function renderInstall() {
       <div>
         <div class="eb" style="font-size:25px;line-height:1.22">Дисциплина<br>без лишних слов.</div>
         <div class="med fs12" style="color:#27301B;margin-top:10px;line-height:1.5">Тот же Страж, что в мобильном приложении: правила, лимиты, ИИ-чат, статистика и оверлей «Момент ясности».</div>
-        <div class="row wrap gap8 mt14">${chip('DeepSeek Vision', { bg: 'ink', fg: 'lime' })}${chip('Правила локально', { bg: 'white', fg: 'ink' })}${chip('Охлаждение и цитата', { bg: 'white', fg: 'ink' })}</div>
+        <div class="row wrap gap8 mt14">${chip('DeepSeek Vision', { bg: 'ink', fg: 'lime' })}${chip('Правила локально', { bg: 'white', fg: 'ink' })}${chip('Охлаждение и подтверждение', { bg: 'white', fg: 'ink' })}</div>
       </div>
     </div>`;
   const body = done ? `
@@ -247,7 +247,7 @@ function renderOnbWelcome() {
     <div class="onb-hero">
       <div style="position:absolute;left:26px;top:26px;display:flex;flex-direction:column;gap:10px;z-index:2">
         ${chip('DeepSeek Vision', { bg: 'ink', fg: 'lime', icon: 'auto_awesome', lg: true, iconSize: 16 })}
-        ${chip('Пауза и цитата', { bg: 'white', fg: 'ink', icon: 'hourglass_top', lg: true, iconSize: 16 })}
+        ${chip('Пауза и подтверждение', { bg: 'white', fg: 'ink', icon: 'hourglass_top', lg: true, iconSize: 16 })}
       </div>
       <img class="statue" src="img/statue_discobolus_ink.png" alt="">
       <div class="float-card" style="left:26px;bottom:26px;width:306px">
@@ -335,8 +335,8 @@ function renderOnbHours() {
     <button type="button" class="row gap8 center sb fs125" style="height:48px;border-radius:16px;background:var(--lime-wash);border:1px solid var(--line);margin-top:12px;cursor:pointer" data-action="onb-extra-add">${ms('add', 19)}Добавить интервал</button>
     <div class="divider"></div>
     <div class="row between"><div><div class="b fs135">Защита по выходным</div><div class="med fs115 muted" style="margin-top:2px">Сб и Вс · <input class="int-time inline-time" data-onb-time="weekendStart" value="${attr(o.weekendStart)}" maxlength="5"> — <input class="int-time inline-time" data-onb-time="weekendEnd" value="${attr(o.weekendEnd)}" maxlength="5"></div></div>${toggle(!!o.weekend, 'onb-weekend')}</div>
-    <div style="margin-top:18px">${note('Сокращение или сдвиг интервала — послабление: пауза ' + (o.cooldown || 24) + ' ч и подтверждение цитатой. Ужесточения действуют сразу.', 'amber', 'hourglass_top')}</div>
-    <div style="margin-top:10px">${note('В строгом режиме новое расписание сохранится только после охлаждения и цитаты. В мягком — сразу.', 'gray', 'info')}</div>
+    <div style="margin-top:18px">${note('Сокращение или сдвиг интервала — послабление: пауза ' + (o.cooldown || 24) + ' ч и подтверждение. Ужесточения действуют сразу.', 'amber', 'hourglass_top')}</div>
+    <div style="margin-top:10px">${note('В строгом режиме новое расписание сохранится только после охлаждения и подтверждения. В мягком — сразу.', 'gray', 'info')}</div>
     <div style="margin-top:auto;padding-top:18px">${btn('Продолжить', 'onb-next', { variant: 'primary', lg: true, full: true })}</div>
   </div>`;
   return `<div class="onb-wizard">
@@ -372,7 +372,7 @@ function renderOnbCooldown() {
       </div>
       <div class="row wrap gap8 mt16">${presets.map(p => `<button type="button" class="chip lg ${p === o.cooldown ? 'bg-ink c-lime' : 'bg-white c-ink500 outline'}" style="height:38px;border-radius:19px;padding:0 22px;font-size:12px;cursor:pointer" data-action="onb-cd-set" data-value="${p}">${p} ч</button>`).join('')}</div>
       <div class="mt16">${note('Одновременно — только одно изменение. Увеличение охлаждения — ужесточение, применяется сразу.', 'green', 'bolt')}</div>
-      <div class="mt10">${note('После паузы изменение вступает в силу только после перепечатки случайной стоической цитаты.', 'amber', 'hourglass_top')}</div>
+      <div class="mt10">${note('После паузы изменение вступает в силу только после подтверждения.', 'amber', 'hourglass_top')}</div>
       <div class="mt20">${btn('Продолжить', 'onb-next', { variant: 'primary', lg: true, full: true })}</div>
     </div>
     <div class="quote-dark mt14" style="height:80px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-radius:22px">
@@ -383,7 +383,7 @@ function renderOnbCooldown() {
     <div class="left">
       ${onbBack(3)}
       <h1>Пауза перед<br>послаблением</h1>
-      <div class="lead">Ужесточения действуют сразу. Любое послабление ждёт охлаждения и цитаты.</div>
+      <div class="lead">Ужесточения действуют сразу. Любое послабление ждёт охлаждения и подтверждения.</div>
       <div class="card mt24" style="padding:22px 24px;border-radius:24px">
         <div class="eb fs15">Что ждёт охлаждения</div>
         <div class="mt8">${[['tune', 'Правила и лимиты'], ['schedule', 'Защищённые часы'], ['settings', 'Параметры'], ['logout', 'Выход из строгого режима']].map(([ic, t]) => `<div class="row gap12" style="padding:8px 0"><div class="grow row gap12">${tile(ic, 'amber-soft', 'amber-text', 38, {radius: 13, iconSize: 21})}<span class="sb fs13">${t}</span></div>${ms('hourglass_bottom', 18, 'c-ink400')}</div>`).join('')}</div>
@@ -447,7 +447,7 @@ function renderOnbStart() {
     </div>
     <div class="hero-dark mt14" style="padding:18px 20px;border-radius:24px;display:flex;gap:14px;align-items:center">
       ${tile('bolt', 'lime', 'ink', 46, {radius: 15, iconSize: 25})}
-      <div><div class="eb fs15">Запуск в мягком режиме</div><div class="med fs115" style="color:#C9D4C1;margin-top:3px">Изменения применяются сразу — без охлаждения и цитаты. Строгий режим можно включить позже.</div></div>
+      <div><div class="eb fs15">Запуск в мягком режиме</div><div class="med fs115" style="color:#C9D4C1;margin-top:3px">Изменения применяются сразу — без охлаждения и подтверждения. Строгий режим можно включить позже.</div></div>
     </div>
     <div class="mt14">${btn(o.busy ? 'Запускаем…' : 'Запустить в мягком режиме', 'onb-finish', { variant: 'lime', lg: true, full: true, disabled: o.busy })}</div>
     <button type="button" class="btn link" style="display:flex;margin:12px auto 0" data-action="onb-finish-later" ${o.busy ? 'disabled' : ''}>Настрою разрешения позже</button>
@@ -503,7 +503,7 @@ function heroStatusBlock(eff) {
       ${chip(strict ? 'СТРОГИЙ' : 'МЯГКИЙ', strict ? { bg: 'lime', fg: 'ink', md: true } : { bg: 'ink', fg: 'lime', md: true })}
     </div>
     <div class="hero-title">${strict ? 'Строгий режим' : 'Страж на посту'}</div>
-    <div class="hero-sub">${strict ? 'Послабления — через паузу, Стража и цитату.' : 'Следит за экраном и бережёт ваше время.'}</div>
+    <div class="hero-sub">${strict ? 'Послабления — через паузу, Стража и подтверждение.' : 'Следит за экраном и бережёт ваше время.'}</div>
     <div class="hero-bottom">
       <div><div class="bal-label" style="${strict ? 'color:var(--lime)' : ''}">Баланс DeepSeek</div><div class="bal-value" style="${strict ? 'color:#fff' : ''}">${esc(bal)}</div></div>
     </div>
@@ -578,7 +578,7 @@ function overviewScreen() {
     pendingBanner = `<button type="button" class="banner-row amber" data-action="nav" data-route="pending">
       ${tile('hourglass_top', 'amber-soft', 'amber-text', 40, { radius: 13, iconSize: 22, style: 'background:#FFE3A8' })}
       <div class="grow"><div class="ttl">${p.can_confirm ? 'Можно подтвердить: ' : 'Отложено: '}${esc(p.summary)}</div>
-      <div class="sub"><span data-pending-sub>${p.can_confirm ? 'Охлаждение завершено — осталось ввести цитату' : `До подтверждения ${fmtClock(p.remaining_seconds)} · ${fmtDateShort(p.not_before_ts)}`}</span></div></div>
+      <div class="sub"><span data-pending-sub>${p.can_confirm ? 'Охлаждение завершено — осталось подтвердить изменение' : `До подтверждения ${fmtClock(p.remaining_seconds)} · ${fmtDateShort(p.not_before_ts)}`}</span></div></div>
       ${ms('chevron_right', 20, 'c-ink500')}
     </button>`;
   }
@@ -654,7 +654,7 @@ function chatRightPanel() {
   const pendVal = p ? (p.can_confirm ? 'готово' : fmtClock(p.remaining_seconds)) : 'нет';
   const cmds = [
     ['/pending', 'Отложенное изменение', 'hourglass_top', 'amber-soft', 'amber-text', pendVal, !!p, '/pending'],
-    ['/confirm', 'Подтвердить цитатой', 'check_circle', 'green-soft', 'green-text', p ? (p.can_confirm ? 'сейчас' : 'после паузы') : '—', false, '/confirm'],
+    ['/confirm', 'Подтвердить', 'check_circle', 'green-soft', 'green-text', p ? (p.can_confirm ? 'сейчас' : 'после паузы') : '—', false, '/confirm'],
     ['/cancel', 'Отменить изменение', 'cancel', 'red-soft', 'red-text', '', false, '/cancel'],
     ['/mode', 'Текущий режим', 'shield', 'lilac-soft', 'lilac-text', mc.label, false, '/mode'],
   ];
@@ -668,7 +668,7 @@ function chatRightPanel() {
     </div>
     <div class="card" style="padding:18px 20px;border-radius:24px">
       <div class="eb fs15">Как это работает</div>
-      <div class="mt10">${[['auto_awesome', 'lime-soft', 'ink', 'Страж проверяет последствия'], ['bolt', 'green-soft', 'green-text', 'Ужесточения — сразу'], ['hourglass_top', 'amber-soft', 'amber-text', 'Послабления — пауза и цитата']].map(([ic, bg, fg, t]) => `<div class="row gap10" style="padding:5px 0">${tile(ic, bg, fg, 32, { radius: 11, iconSize: 18 })}<span class="sb fs12">${t}</span></div>`).join('')}</div>
+      <div class="mt10">${[['auto_awesome', 'lime-soft', 'ink', 'Страж проверяет последствия'], ['bolt', 'green-soft', 'green-text', 'Ужесточения — сразу'], ['hourglass_top', 'amber-soft', 'amber-text', 'Послабления — пауза и подтверждение']].map(([ic, bg, fg, t]) => `<div class="row gap10" style="padding:5px 0">${tile(ic, bg, fg, 32, { radius: 11, iconSize: 18 })}<span class="sb fs12">${t}</span></div>`).join('')}</div>
       <div class="med fs11 muted" style="margin-top:10px">Одно изменение за раз: новое ждёт завершения текущего.</div>
     </div>
     <div class="card" style="padding:18px 20px;border-radius:24px">

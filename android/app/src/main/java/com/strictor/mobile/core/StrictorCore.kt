@@ -344,7 +344,7 @@ class StrictorCore(
                 when {
                     p == null -> ChatResult("Отложенных изменений нет.", "local_confirm", "reject", usedAi = false)
                     now < p.notBeforeTs -> ChatResult("Пауза ещё не закончилась. Осталось ${TimeUtil.formatRemaining(p.notBeforeTs - now)}. Подтвердить можно после ${TimeUtil.formatTs(p.notBeforeTs)}.", "local_confirm", "reject", pending = p, usedAi = false)
-                    else -> ChatResult("Пауза истекла. Откройте экран подтверждения и перепечатайте стоическую цитату.", "local_confirm", "pending", pending = p, usedAi = false)
+                    else -> ChatResult("Пауза истекла. Откройте экран подтверждения и подтвердите изменение.", "local_confirm", "pending", pending = p, usedAi = false)
                 }
             }
             cmd == "/mode" -> ChatResult(

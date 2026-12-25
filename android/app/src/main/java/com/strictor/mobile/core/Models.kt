@@ -37,6 +37,7 @@ object Categories {
     const val FIXED_ID = "neutral"
     const val MAX_CATEGORIES = 30
     const val MAX_NAME_LENGTH = 40
+    val OLD_NEUTRAL_NAMES: Set<String> = setOf("Нейтральное", "Нейтральная")
     val KINDS: List<String> = listOf(KIND_LEISURE, KIND_ALLOWED)
     private val ID_RE = Regex("^[a-z][a-z0-9_]{0,31}$")
 
@@ -47,7 +48,7 @@ object Categories {
         CategoryDef("education", "Образование", KIND_ALLOWED),
         CategoryDef("work", "Работа", KIND_ALLOWED),
         CategoryDef("communication", "Общение", KIND_ALLOWED),
-        CategoryDef("neutral", "Нейтральное", KIND_ALLOWED),
+        CategoryDef("neutral", "Вне категорий", KIND_ALLOWED),
     )
 
     /** Shipped default ids before communication was added; untouched policies with this list are upgraded once. */
@@ -65,7 +66,7 @@ object Categories {
         "entertainment" -> "Развлечения"
         "music" -> "Музыка"
         "communication" -> "Общение"
-        "neutral" -> "Нейтральное"
+        "neutral" -> "Вне категорий"
         "offline" -> "Офлайн"
         else -> category
     }
@@ -182,6 +183,13 @@ fun migrateLegacyPolicyJson(element: JsonElement): JsonElement {
     }
     if (cats.none { it.id == Categories.FIXED_ID }) {
         cats = cats + Categories.defaultCategories().first { it.id == Categories.FIXED_ID }
+        changed = true
+    }
+    val renamedNeutral = cats.map {
+        if (it.id == Categories.FIXED_ID && it.name.trim() in Categories.OLD_NEUTRAL_NAMES) it.copy(name = "Вне категорий") else it
+    }
+    if (renamedNeutral != cats) {
+        cats = renamedNeutral
         changed = true
     }
     val leisureIds = cats.filter { it.kind == Categories.KIND_LEISURE }.map { it.id }.toSet()

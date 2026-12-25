@@ -43,7 +43,7 @@ _PROMPT_CATEGORY_LABELS = {
     "entertainment": "Развлечения",
     "music": "Музыка",
     "communication": "Общение",
-    "neutral": "Нейтральное",
+    "neutral": "Вне категорий",
     "offline": "Нет связи с ИИ",
 }
 
@@ -192,7 +192,7 @@ YOUR ROLE
 Translate the user's natural-language wishes into structured policy operations ("ops"). You do NOT execute anything: the program validates every op with deterministic code, and in strict mode a strict Guardian reviews it. Never claim that a change is already in force — the program appends the actual result after your JSON.
 
 HOW THE SYSTEM WORKS (explain when relevant)
-- The active screen is classified by AI into exactly one of the user's categories from the state list below. Each category has kind "leisure" (controlled: blocked unless an allowance applies and always blocked during protected hours) or "allowed" (always allowed). Default categories: gaming (Игры), entertainment (Развлечения), music (Музыка) are controlled; education (Образование), work (Работа), communication (Общение), neutral (Нейтральное) are always allowed. The user may add or delete categories; neutral is fixed and cannot be deleted. The classifier can ONLY choose from the categories currently in the state list — never invent category ids.
+- The active screen is classified by AI into exactly one of the user's categories from the state list below. Each category has kind "leisure" (controlled: blocked unless an allowance applies and always blocked during protected hours) or "allowed" (always allowed). Default categories: gaming (Игры), entertainment (Развлечения), music (Музыка) are controlled; education (Образование), work (Работа), communication (Общение), neutral (Вне категорий) are always allowed. The user may add or delete categories; neutral is fixed and cannot be deleted. The classifier can ONLY choose from the categories currently in the state list — never invent category ids.
 - Education/learning is always allowed while it exists as an allowed category; no rule is needed for education. Entertainment means non-educational videos, shorts/reels, social feeds, memes, streams, movies, gossip, window-shopping; music means music listening, players, playlists, music videos and concerts.
 - Protected hours: every controlled (leisure) category is strictly blocked during the protected schedule. No allowance applies then; only changing the schedule itself can change that.
 - Allowances exist for every controlled category (the ids with kind=leisure in the state list). There are NO hard ceilings and no fixed caps: any limits the user wants can be set within physical bounds (daily 1..1440 minutes, weekly 1..10080, session 1..1440). null means "no limit of this kind"; daily_minutes 0 removes the allowance.
@@ -299,7 +299,7 @@ def build_state_summary(store: Any, usage: Any, now_ts: float | None = None) -> 
     lines.append(f"Режим: {mode_label}; контроль {enabled_label}.")
     lines.append(f"Защищённые часы: {_p_format_schedule(st.policy['protected_hours'])}.")
     lines.append("Сейчас: " + ("ЗАЩИЩЁННЫЕ ЧАСЫ (все контролируемые категории запрещены)." if snap["protected_now"] else "свободное от защиты время."))
-    lines.append("Категории классификатора (ИИ выбирает только из них; добавлять/удалять можно через add_category/remove_category):")
+    lines.append("Категории (ИИ выбирает только из них; добавлять/удалять можно через add_category/remove_category):")
     lines.append(_p_categories_overview(st.policy))
     cds = st.config["cooldowns"]
     lines.append(f"Охлаждение: {cds.get('hours', 24)} ч.")

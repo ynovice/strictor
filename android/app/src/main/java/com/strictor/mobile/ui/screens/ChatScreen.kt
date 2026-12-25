@@ -172,7 +172,7 @@ fun ChatScreen(vm: MainViewModel, onOpenPending: () -> Unit, onOpenMode: () -> U
                     if (pending != null) onOpenPending() else vm.addSystemNote("Отложенных изменений нет.")
                 }
                 Spacer(Modifier.height(8.dp))
-                CommandRow(Icons.Rounded.CheckCircle, StrictorColors.GreenSoft, StrictorColors.Green, "/confirm", "Подтвердить цитатой", if (pending == null) "Нет ожидающих" else if (now < pending.notBeforeTs) "После паузы" else "Готово", StrictorColors.Ink400, enabled = pending != null) {
+                CommandRow(Icons.Rounded.CheckCircle, StrictorColors.GreenSoft, StrictorColors.Green, "/confirm", "Подтвердить", if (pending == null) "Нет ожидающих" else if (now < pending.notBeforeTs) "После паузы" else "Готово", StrictorColors.Ink400, enabled = pending != null) {
                     showCommands = false
                     onOpenPending()
                 }
@@ -316,7 +316,7 @@ private fun ChatCardView(card: ChatCard, onOpenPending: () -> Unit) {
                 }
                 if (card.effects.any { it.kind == "relax" }) {
                     Spacer(Modifier.height(8.dp))
-                    InfoNote("В строгом режиме такое изменение ждёт охлаждения и цитаты.", icon = Icons.Rounded.HourglassBottom)
+                    InfoNote("В строгом режиме такое изменение ждёт охлаждения и подтверждения.", icon = Icons.Rounded.HourglassBottom)
                 }
             }
         }

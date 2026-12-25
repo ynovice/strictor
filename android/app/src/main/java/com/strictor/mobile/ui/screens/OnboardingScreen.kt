@@ -210,7 +210,7 @@ fun OnboardingScreen(vm: MainViewModel) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    InfoNote("Сокращение или сдвиг интервала — послабление: пауза ${cfg.value.cooldowns.hours} ч и цитата.", icon = Icons.Rounded.HourglassTop)
+                    InfoNote("Сокращение или сдвиг интервала — послабление: пауза ${cfg.value.cooldowns.hours} ч и подтверждение.", icon = Icons.Rounded.HourglassTop)
                 }
                 Spacer(Modifier.height(18.dp))
                 StrictorButton("Продолжить", onClick = {
@@ -226,7 +226,7 @@ fun OnboardingScreen(vm: MainViewModel) {
             3 -> WizardStep(
                 step = 3, onBack = { step = 2 },
                 title = "Пауза перед\nпослаблением",
-                lead = "Ужесточения действуют сразу. Любое послабление ждёт охлаждения и цитаты.",
+                lead = "Ужесточения действуют сразу. Любое послабление ждёт охлаждения и подтверждения.",
             ) {
                 Column {
                     StrictorCard(Modifier.fillMaxWidth()) {
@@ -274,7 +274,7 @@ fun OnboardingScreen(vm: MainViewModel) {
                             Column {
                                 Text("Запуск в мягком режиме", fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StrictorColors.White)
                                 Spacer(Modifier.height(2.dp))
-                                Text("Изменения применяются сразу — без охлаждения и цитаты. Строгий режим можно включить позже. Понадобятся доступ к экрану и разрешение оверлея.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, color = Color(0xFFC6CEC5))
+                                Text("Изменения применяются сразу — без охлаждения и подтверждения. Строгий режим можно включить позже. Понадобятся доступ к экрану и разрешение оверлея.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, color = Color(0xFFC6CEC5))
                             }
                         }
                     }
@@ -324,7 +324,7 @@ private fun WelcomeStep(onStart: () -> Unit) {
             Column(Modifier.padding(18.dp)) {
                 StatusChip("DeepSeek Vision", StrictorColors.White, StrictorColors.Ink, icon = Icons.Rounded.AutoAwesome, height = 30.dp, fontSize = 11.5.sp)
                 Spacer(Modifier.height(8.dp))
-                StatusChip("Пауза и цитата", StrictorColors.White, StrictorColors.Ink, icon = Icons.Rounded.Lock, height = 30.dp, fontSize = 11.5.sp)
+                StatusChip("Пауза и подтверждение", StrictorColors.White, StrictorColors.Ink, icon = Icons.Rounded.Lock, height = 30.dp, fontSize = 11.5.sp)
                 Spacer(Modifier.weight(1f))
                 StrictorCard(Modifier.width(170.dp), corner = 18.dp, elevation = 1.dp) {
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {

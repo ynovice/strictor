@@ -1,6 +1,6 @@
 """Strictor — a CLI self-control guardian against digital procrastination."""
 
-__version__ = "1.0.3"
+__version__ = "1.0.4"
 APP_NAME = "Strictor"
 CLI_NAME = "strictor"
 

@@ -103,7 +103,7 @@ fun HomeScreen(
                     Spacer(Modifier.height(12.dp))
                     Text("Строгий режим", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 29.sp, color = StrictorColors.White)
                     Spacer(Modifier.height(2.dp))
-                    Text("Послабления — через паузу, Стража и цитату.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, color = Color(0xFFC9D4C1))
+                    Text("Послабления — через паузу, Стража и подтверждение.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, color = Color(0xFFC9D4C1))
                     Spacer(Modifier.weight(1f))
                     Column {
                         Text("Баланс DeepSeek", fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = Color(0xFFAFBCA6))
