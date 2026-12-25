@@ -155,6 +155,7 @@ class GuiBridge:
         self.install_mode = bool(install_mode)
         self.backend = _Backend(self.data_dir, allow_agent=allow_agent)
         self._window: Any = None
+        self._chrome: Any = None
         self._tray: Any = None
         self.on_show: Callable[[], None] | None = None
         self.quitting = False
@@ -169,6 +170,13 @@ class GuiBridge:
     # ------------------------------------------------------------ lifecycle
     def attach_window(self, window: Any) -> None:
         self._window = window
+
+    def attach_chrome(self, chrome: Any) -> None:
+        self._chrome = chrome
+
+    @property
+    def chrome(self) -> Any:
+        return self._chrome
 
     def attach_tray(self, tray: Any) -> None:
         self._tray = tray
@@ -201,11 +209,15 @@ class GuiBridge:
 
     @_api
     def win_toggle_max(self) -> dict[str, Any]:
-        win = self._require_window()
+        self._require_window()
+        chrome = self._chrome
+        if chrome is not None:
+            maximized = bool(chrome.toggle_maximize())
+            self._maximized = maximized
+            return {"ok": True, "maximized": maximized}
+        # Non-Windows / fallback when native chrome is not attached yet.
         state = getattr(self, "_maximized", False)
-        if os.name == "nt" and self._win32_toggle_max(not state):
-            self._maximized = not state
-            return {"ok": True, "maximized": self._maximized}
+        win = self._require_window()
         if state:
             win.restore()
             self._maximized = False
@@ -213,41 +225,6 @@ class GuiBridge:
             win.maximize()
             self._maximized = True
         return {"ok": True, "maximized": self._maximized}
-
-    def _win32_toggle_max(self, maximize: bool) -> bool:
-        """Maximize to the monitor work area so the taskbar stays reachable.
-
-        WinForms maximizes a borderless window to full screen bounds; resizing
-        explicitly in the DPI-virtualized coordinate space avoids covering the
-        taskbar and keeps restore geometry predictable.
-        """
-        try:
-            from ctypes import wintypes
-
-            user32 = ctypes.windll.user32
-            user32.FindWindowW.restype = wintypes.HWND
-            hwnd = user32.FindWindowW(None, WINDOW_TITLE)
-            if not hwnd:
-                return False
-            flags = 0x0004 | 0x0010  # SWP_NOZORDER | SWP_NOACTIVATE
-            if maximize:
-                rc = wintypes.RECT()
-                if not user32.GetWindowRect(hwnd, ctypes.byref(rc)):
-                    return False
-                self._restore_rect = (rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top)
-                area = wintypes.RECT()
-                if not user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0):
-                    return False
-                user32.SetWindowPos(hwnd, wintypes.HWND(0), area.left, area.top, area.right - area.left, area.bottom - area.top, flags)
-                return True
-            rr = getattr(self, "_restore_rect", None)
-            if not rr:
-                return False
-            user32.SetWindowPos(hwnd, wintypes.HWND(0), int(rr[0]), int(rr[1]), int(rr[2]), int(rr[3]), flags)
-            self._restore_rect = None
-            return True
-        except Exception:  # noqa: BLE001
-            return False
 
     def hide_to_tray(self) -> bool:
         if self._tray is None or self._window is None:
@@ -1025,6 +1002,7 @@ class GuiBridge:
             "install_dir": (info.get("install_dir") or "") if info.get("installed") else "",
             "autostart": bool(info.get("autostart")),
             "whats_new": [
+                "Окно десктопа снова можно растягивать за границы; перетаскивание развёрнутого окна возвращает обычный размер",
                 "Шапка десктопа без хлебных крошек — только кнопки окна",
                 "Журнал событий перенесён со «Статистики» на экран «Ещё»",
                 "Чат со Стражем — только словами: локальные команды удалены",

@@ -119,6 +119,79 @@ def _center_async() -> None:
     threading.Thread(target=_center_window, args=(WINDOW_TITLE,), name="strictor-gui-center", daemon=True).start()
 
 
+def _attach_window_chrome(bridge: GuiBridge, window: Any, min_size: tuple[int, int]) -> None:
+    """Wait for the native window and install frameless resize/maximize chrome.
+
+    SetWindowSubclass must run on the window's owning UI thread, so the actual
+    attachment is marshalled through the WinForms form (window.native.Invoke).
+    """
+    if os.name != "nt" or bridge.chrome is not None:
+        return
+    try:
+        import ctypes
+        import time
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        user32.FindWindowW.restype = wintypes.HWND
+        hwnd = 0
+        for _ in range(240):
+            if bridge.quitting:
+                return
+            hwnd = int(user32.FindWindowW(None, WINDOW_TITLE) or 0)
+            if hwnd:
+                break
+            time.sleep(0.05)
+        if not hwnd:
+            log.warning("window chrome not attached: window %r not found", WINDOW_TITLE)
+            bridge.client_log("warn", "Window chrome not attached: window not found", "app.py", 0, 0)
+            return
+        if bridge.chrome is not None:
+            return
+        native = getattr(window, "native", None)
+        result: dict[str, Any] = {}
+
+        def install() -> None:
+            try:
+                if bridge.chrome is not None:
+                    return
+                from .window_chrome import WindowChrome
+
+                chrome = WindowChrome(hwnd, min_size=min_size)
+                bridge.attach_chrome(chrome)
+                result["ok"] = True
+            except Exception as exc:  # noqa: BLE001
+                result["error"] = exc
+
+        if native is not None:
+            from System import Func, Type
+
+            native.Invoke(Func[Type](install))
+        else:
+            install()
+        err = result.get("error")
+        if err is not None:
+            raise RuntimeError(str(err)) from err
+        if result.get("ok"):
+            msg = f"Window chrome attached hwnd={hwnd} min_size={min_size}"
+            log.info(msg)
+            bridge.client_log("info", msg, "app.py", 0, 0)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("failed to attach window chrome")
+        bridge.client_log("error", f"Window chrome attach failed: {exc}", "app.py", 0, 0)
+
+
+def _attach_chrome_async(bridge: GuiBridge, window: Any, min_size: tuple[int, int]) -> None:
+    if os.name != "nt" or bridge.chrome is not None:
+        return
+    threading.Thread(
+        target=_attach_window_chrome,
+        args=(bridge, window, min_size),
+        name="strictor-gui-chrome",
+        daemon=True,
+    ).start()
+
+
 def _agent_watchdog(bridge: GuiBridge, data_path: Path) -> None:
     """Keep the background agent alive while the UI is running (no Task Scheduler)."""
     while not bridge.quitting:
@@ -178,13 +251,14 @@ def run_gui(
         w = max(min_w, min(w, area[0] - 48))
         h = max(min_h, min(h, area[1] - 32))
     hidden_start = bool(start_minimized and allow_tray)
+    min_size = (min(1180, w), min(700, h)) if not install_mode else (min(920, w), min(640, h))
     window = webview.create_window(
         WINDOW_TITLE,
         url,
         js_api=bridge,
         width=w,
         height=h,
-        min_size=(min(1180, w), min(700, h)) if not install_mode else (min(920, w), min(640, h)),
+        min_size=min_size,
         resizable=True,
         frameless=True,
         easy_drag=False,
@@ -196,9 +270,18 @@ def run_gui(
         confirm_close=False,
     )
     bridge.attach_window(window)
-    bridge.on_show = _center_async
+    from .window_chrome import install_drag_adapter
+
+    install_drag_adapter(window, lambda: bridge.chrome)
+
+    def on_show() -> None:
+        _center_async()
+        _attach_chrome_async(bridge, window, min_size)
+
+    bridge.on_show = on_show
 
     def after_shown() -> None:
+        _attach_chrome_async(bridge, window, min_size)
         if hidden_start:
             return
         _center_async()
