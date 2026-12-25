@@ -4,10 +4,11 @@ The downloaded ``Strictor.exe`` installs itself into
 ``%LOCALAPPDATA%\\Programs\\Strictor`` without administrator rights:
 
 * copies the executable;
-* creates Start menu shortcuts (launch + uninstall) and the autostart shortcut
-  in the user's Startup folder;
-* an in-app uninstall removes shortcuts, stops the background agent and deletes
-  the program files (optionally the user's data directory as well).
+* creates the Start menu shortcut (only «Strictor»; a legacy «Удалить Strictor»
+  shortcut from older versions is removed) and the autostart shortcut in the
+  user's Startup folder;
+* uninstall removes shortcuts, stops the background agent and deletes the
+  program files (optionally the user's data directory as well).
 
 No Windows registry keys are written.
 """
@@ -77,7 +78,8 @@ def start_menu_shortcut() -> Path:
     return start_menu_folder() / "Strictor.lnk"
 
 
-def uninstall_shortcut() -> Path:
+def legacy_uninstall_shortcut() -> Path:
+    """Shortcut created by older versions; no longer created in the Start menu."""
     return start_menu_folder() / "Удалить Strictor.lnk"
 
 
@@ -136,6 +138,15 @@ def _create_shortcut(lnk: Path, target: Path, args: str = "", desc: str = "", ic
         raise RuntimeError("Не удалось создать ярлык: " + (err[:200] or "PowerShell завершился с ошибкой"))
 
 
+def _remove_legacy_uninstall_shortcut() -> None:
+    try:
+        lnk = legacy_uninstall_shortcut()
+        if lnk.exists():
+            lnk.unlink()
+    except OSError:
+        pass
+
+
 def create_shortcuts(autostart: bool = True) -> dict[str, Any]:
     exe = installed_exe()
     if not exe.is_file():
@@ -143,9 +154,9 @@ def create_shortcuts(autostart: bool = True) -> dict[str, Any]:
     folder = start_menu_folder()
     folder.mkdir(parents=True, exist_ok=True)
     _create_shortcut(start_menu_shortcut(), exe, "", "Strictor — Страж дисциплины", f"{exe},0")
-    _create_shortcut(uninstall_shortcut(), exe, "--uninstall", "Удалить Strictor", f"{exe},0")
+    _remove_legacy_uninstall_shortcut()
     auto = set_autostart(autostart)
-    return {"start_menu": str(start_menu_shortcut()), "uninstall": str(uninstall_shortcut()), "autostart": auto}
+    return {"start_menu": str(start_menu_shortcut()), "autostart": auto}
 
 
 def set_autostart(enabled: bool) -> bool:
@@ -230,7 +241,6 @@ def install_from_running_exe(autostart: bool = True) -> dict[str, Any]:
         "data_dir": str(default_data_dir()),
         "autostart": bool(links.get("autostart")),
         "start_menu": links.get("start_menu"),
-        "uninstall": links.get("uninstall"),
     }
 
 
@@ -564,7 +574,7 @@ def spawn_uninstall_worker(purge: bool, data_dir: Path, install: Path | None = N
 
 
 def run_uninstall_interactive(data_dir: Path | None = None) -> int:
-    """Entry for `Strictor.exe --uninstall` (Start menu shortcut): native confirm dialogs."""
+    """Entry for the internal `Strictor.exe --uninstall` flag: native confirm dialogs."""
     if not getattr(sys, "frozen", False):
         _message_box("Удаление доступно в установленной версии Strictor.", icon=_MB_ICONERROR)
         return 1

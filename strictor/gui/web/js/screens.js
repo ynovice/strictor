@@ -139,7 +139,7 @@ function renderInstall() {
       ${tile('check_circle', 'ink', 'lime', 52, { radius: 17, iconSize: 28 })}
       <div class="eb" style="font-size:29px;margin-top:16px">Strictor установлен</div>
       <div class="med fs13" style="color:#27301B;margin-top:10px;line-height:1.55;max-width:560px">Приложение готово к запуску. Ярлык «Strictor» появился в меню «Пуск»${done.autostart ? ', автозапуск при входе включён' : ''}.</div>
-      <div class="row wrap gap8 mt16">${chip('Меню «Пуск»', { bg: 'white', fg: 'ink', icon: 'apps', lg: true, iconSize: 16 })}${done.autostart ? chip('Автозапуск', { bg: 'white', fg: 'ink', icon: 'rocket_launch', lg: true, iconSize: 16 }) : ''}${chip('Удаление из меню «Пуск»', { bg: 'white', fg: 'ink', icon: 'delete', lg: true, iconSize: 16 })}</div>
+      <div class="row wrap gap8 mt16">${chip('Меню «Пуск»', { bg: 'white', fg: 'ink', icon: 'apps', lg: true, iconSize: 16 })}${done.autostart ? chip('Автозапуск', { bg: 'white', fg: 'ink', icon: 'rocket_launch', lg: true, iconSize: 16 }) : ''}</div>
     </div>
     <div class="card mt14" style="padding:16px 20px;border-radius:22px">
       <div class="row gap10">${ms('folder', 18, 'c-ink500')}<span class="sb fs115 c-ink500">Каталог установки</span><span class="sb fs115 pre grow" style="text-align:right">${esc(dest)}</span></div>
@@ -156,8 +156,7 @@ function renderInstall() {
         <div class="grow"><div class="b fs125">Каталог установки</div><div class="med fs105 muted pre" style="margin-top:3px">${esc(dest)}</div></div>
       </div>
       <div class="card mt12" style="padding:4px 16px;border-radius:20px">
-        <div class="row gap12" style="padding:10px 0;border-bottom:1px solid var(--line-soft)">${tile('rocket_launch', 'lime-wash', 'ink', 34, { radius: 11, iconSize: 18 })}<div class="grow"><div class="b fs125">Запускать при входе в Windows</div><div class="med fs105 muted" style="margin-top:2px">Страж запускается вместе с Windows и сразу следит за экраном</div></div>${toggle(!!S.ui.installAutostart, 'install-toggle-autostart')}</div>
-        <div class="row gap12" style="padding:10px 0">${tile('delete', 'red-soft', 'red-text', 34, { radius: 11, iconSize: 18 })}<div class="grow"><div class="b fs125">Удаление — из меню «Пуск»</div><div class="med fs105 muted" style="margin-top:2px">Правила, статистика и ключ API сохранятся</div></div></div>
+        <div class="row gap12" style="padding:10px 0">${tile('rocket_launch', 'lime-wash', 'ink', 34, { radius: 11, iconSize: 18 })}<div class="grow"><div class="b fs125">Запускать при входе в Windows</div><div class="med fs105 muted" style="margin-top:2px">Страж запускается вместе с Windows и сразу следит за экраном</div></div>${toggle(!!S.ui.installAutostart, 'install-toggle-autostart')}</div>
       </div>
       ${err ? `<div class="mt12">${note(err, 'red', 'error')}</div>` : ''}
       <div class="mt16">${btn(busy ? 'Устанавливаем…' : 'Установить', 'install-run', { variant: 'primary', lg: true, full: true, disabled: busy })}</div>
@@ -400,7 +399,6 @@ function renderOnbWindows() {
   const installed = !!(pt.installed || pt.installed_running);
   const rows = [
     ['Установка', pt.installed_running ? 'Ярлык в меню «Пуск» и автозагрузка готовы' : (installed ? 'Strictor установлен' : 'Strictor работает без установки'), true],
-    ['Удаление', 'Из меню «Пуск» или настроек приложения · данные сохраняются', true],
   ];
   const right = `<div class="card onb-form" style="min-height:660px;display:flex;flex-direction:column">
     <div class="caps">ГОТОВНОСТЬ WINDOWS</div>

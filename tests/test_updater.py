@@ -323,3 +323,29 @@ def test_cleanup_update_temp_dirs_removes_stale_staging(tmp_path, monkeypatch):
         (d / "file.txt").write_text("x")
     installer.cleanup_update_temp_dirs(keep=keep)
     assert not old.exists() and keep.exists() and other.exists()
+
+
+def test_create_shortcuts_creates_only_strictor_and_removes_legacy_uninstall(tmp_path, monkeypatch):
+    folder = tmp_path / "StartMenu" / "Strictor"
+    folder.mkdir(parents=True)
+    inst = tmp_path / "install"
+    inst.mkdir()
+    exe = inst / "Strictor.exe"
+    exe.write_bytes(b"MZ")
+    legacy = folder / "Удалить Strictor.lnk"
+    legacy.write_bytes(b"old")
+    created = []
+    autostart_calls = []
+    monkeypatch.setattr(installer, "installed_exe", lambda: exe)
+    monkeypatch.setattr(installer, "start_menu_folder", lambda: folder)
+    monkeypatch.setattr(installer, "start_menu_shortcut", lambda: folder / "Strictor.lnk")
+    monkeypatch.setattr(installer, "legacy_uninstall_shortcut", lambda: folder / "Удалить Strictor.lnk")
+    monkeypatch.setattr(installer, "_create_shortcut", lambda lnk, *a, **k: (created.append(lnk), lnk.write_bytes(b"new")))
+    monkeypatch.setattr(installer, "set_autostart", lambda enabled: autostart_calls.append(enabled) or enabled)
+
+    res = installer.create_shortcuts(autostart=True)
+
+    assert created == [folder / "Strictor.lnk"]
+    assert [p.name for p in folder.iterdir()] == ["Strictor.lnk"]
+    assert res == {"start_menu": str(folder / "Strictor.lnk"), "autostart": True}
+    assert autostart_calls == [True]
