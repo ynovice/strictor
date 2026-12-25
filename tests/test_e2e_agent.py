@@ -44,8 +44,10 @@ def test_real_agent_process_with_mock_api(tmp_path):
             creationflags=0x08000000 | 0x00000008,  # CREATE_NO_WINDOW | DETACHED_PROCESS
         )
         assert _pipe_ready(tmp_path), "agent did not start"
-        # Let the monitor run at least one tick against the mock server.
-        time.sleep(2.5)
+        # Let the monitor run at least one tick against the mock server (slow CI runners may need longer).
+        deadline = time.time() + 10.0
+        while time.time() < deadline and not server.requests:
+            time.sleep(0.2)
         assert len(server.requests) >= 1
         client = CoreClient(tmp_path)
         st = client.status()

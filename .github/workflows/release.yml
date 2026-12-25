@@ -34,7 +34,16 @@ jobs:
           Write-Host "Version $ver matches tag $env:GITHUB_REF_NAME"
 
       - name: Run tests
-        run: pytest -q
+        shell: pwsh
+        run: |
+          $out = & python -m pytest -q --tb=short 2>&1
+          $code = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) {
+            $tail = ($out | Select-Object -Last 60) -join "`n"
+            Write-Host "::error title=Pytest failure::$($tail -replace "`r?`n", ' | ')"
+            exit 1
+          }
 
       - name: Build single-file Strictor.exe
         run: python -m PyInstaller --noconfirm --clean strictor.spec
