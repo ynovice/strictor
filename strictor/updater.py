@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 import tempfile
@@ -95,7 +94,8 @@ def fetch_latest_release(repo: str, *, github_base: str = GITHUB_BASE, timeout: 
         raise UpdateError("В конфигурации не указан GitHub-репозиторий обновлений ([updates] repo).")
     base = github_base.rstrip("/")
     repo = repo.strip("/")
-    url = f"{base}/{repo}/releases/latest"
+    # Unique query bypasses GitHub CDN caching of the redirect target.
+    url = f"{base}/{repo}/releases/latest?ts={int(time.time() * 1000)}"
     opener = urllib.request.build_opener(_NoRedirect())
     location = ""
     try:

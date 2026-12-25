@@ -150,6 +150,7 @@ class ReleaseWebServer:
 
     def __init__(self):
         self.hits: list[str] = []
+        self.other_paths: list[str] = []
         self.files: dict[str, bytes] = {}
         self.latest_location = "/ynovice/strictor/releases/tag/v9.9.9"
         outer = self
@@ -160,11 +161,13 @@ class ReleaseWebServer:
 
             def do_GET(self):
                 outer.hits.append(self.path)
-                if self.path == "/ynovice/strictor/releases/latest" and outer.latest_location:
+                if self.path.split("?", 1)[0] == "/ynovice/strictor/releases/latest" and outer.latest_location:
                     self.send_response(302)
                     self.send_header("Location", outer.latest_location)
                     self.end_headers()
                     return
+                if self.path.split("?", 1)[0] != "/ynovice/strictor/releases/latest":
+                    outer.other_paths.append(self.path)
                 data = outer.files.get(self.path)
                 if data is None:
                     self.send_response(404)
@@ -193,7 +196,8 @@ def test_fetch_latest_release_uses_public_redirect_without_api(tmp_path):
         srv.files[prefix + "Strictor.exe"] = PAYLOAD
         srv.files[prefix + "SHA256SUMS.txt"] = (hashlib.sha256(PAYLOAD).hexdigest() + "  Strictor.exe\n").encode()
         rel = updater.fetch_latest_release("ynovice/strictor", github_base=srv.base)
-        assert srv.hits == ["/ynovice/strictor/releases/latest"]
+        assert len(srv.hits) == 1 and srv.hits[0].startswith("/ynovice/strictor/releases/latest?ts=")
+        assert srv.other_paths == []
         assert rel["tag_name"] == tag and release_version(rel) == "9.9.9"
         assert rel["html_url"] == srv.base + f"/ynovice/strictor/releases/tag/{tag}"
         assets = {a["name"]: a["browser_download_url"] for a in rel["assets"]}
