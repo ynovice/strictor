@@ -8,6 +8,7 @@ import re
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable
@@ -41,9 +42,13 @@ def is_newer(latest: str, current: str = __version__) -> bool:
     return tuple(a) > tuple(b)
 
 
+GITHUB_BASE = "https://github.com"
+RELEASE_ASSET_NAMES = ("Strictor.exe", "SHA256SUMS.txt", "SHA256SUMS.txt.sig")
+
+
 def _request(url: str, *, accept: str | None = None, timeout: float = 25.0) -> urllib.request.Request:
     headers = {"User-Agent": USER_AGENT}
-    headers["Accept"] = accept or "application/vnd.github+json"
+    headers["Accept"] = accept or "*/*"
     return urllib.request.Request(url, headers=headers)
 
 
@@ -55,7 +60,7 @@ def _http_get(url: str, timeout: float = 25.0) -> bytes:
         if exc.code == 404:
             raise UpdateError(f"Релиз не найден (HTTP 404): {url}") from exc
         if exc.code == 403:
-            raise UpdateError("GitHub API ограничил запросы (HTTP 403). Попробуйте позже.") from exc
+            raise UpdateError("GitHub ограничил запросы (HTTP 403). Попробуйте позже.") from exc
         raise UpdateError(f"GitHub вернул ошибку HTTP {exc.code}.") from exc
     except UpdateError:
         raise
@@ -63,18 +68,65 @@ def _http_get(url: str, timeout: float = 25.0) -> bytes:
         raise UpdateError(f"Нет соединения с GitHub: {exc}") from exc
 
 
-def fetch_latest_release(repo: str, *, api_base: str = "https://api.github.com", timeout: float = 25.0) -> dict[str, Any]:
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401, ANN001
+        return None
+
+
+def _release_tag_from_location(location: str, repo: str) -> str:
+    path = urllib.parse.urlparse(location).path
+    prefix = f"/{repo.strip('/')}/releases/tag/"
+    if prefix not in path:
+        raise UpdateError("На GitHub пока нет опубликованных релизов.")
+    tag = urllib.parse.unquote(path.split(prefix, 1)[1].split("/", 1)[0]).strip()
+    if not tag or not re.search(r"\d+(?:\.\d+)+", tag):
+        raise UpdateError("GitHub вернул некорректный тег релиза.")
+    return tag
+
+
+def fetch_latest_release(repo: str, *, github_base: str = GITHUB_BASE, timeout: float = 25.0) -> dict[str, Any]:
+    """Resolve the latest GitHub Release via the public web redirect.
+
+    Uses ``GET https://github.com/<repo>/releases/latest`` and reads the tag
+    from the ``Location`` header instead of calling ``api.github.com``, so
+    updates do not depend on the 60 requests/hour unauthenticated API quota.
+    """
     if not repo or "/" not in repo or "your-github-username" in repo:
         raise UpdateError("В конфигурации не указан GitHub-репозиторий обновлений ([updates] repo).")
-    url = f"{api_base.rstrip('/')}/repos/{repo}/releases/latest"
-    raw = _http_get(url, timeout=timeout)
+    base = github_base.rstrip("/")
+    repo = repo.strip("/")
+    url = f"{base}/{repo}/releases/latest"
+    opener = urllib.request.build_opener(_NoRedirect())
+    location = ""
     try:
-        data = json.loads(raw.decode("utf-8"))
+        with opener.open(_request(url, accept="text/html", timeout=timeout), timeout=timeout) as resp:
+            location = resp.headers.get("Location") or resp.geturl() or ""
+    except urllib.error.HTTPError as exc:
+        if exc.code in (301, 302, 303, 307, 308):
+            location = exc.headers.get("Location") or ""
+        elif exc.code == 404:
+            raise UpdateError("Репозиторий обновлений не найден (HTTP 404).") from exc
+        elif exc.code == 403:
+            raise UpdateError("GitHub ограничил запросы (HTTP 403). Попробуйте позже.") from exc
+        else:
+            raise UpdateError(f"GitHub вернул ошибку HTTP {exc.code}.") from exc
+    except UpdateError:
+        raise
     except Exception as exc:  # noqa: BLE001
-        raise UpdateError("GitHub вернул некорректный ответ.") from exc
-    if not isinstance(data, dict) or "tag_name" not in data:
-        raise UpdateError("В ответе GitHub нет данных о релизе.")
-    return data
+        raise UpdateError(f"Нет соединения с GitHub: {exc}") from exc
+    tag = _release_tag_from_location(location, repo)
+    download_base = f"{base}/{repo}/releases/download/{urllib.parse.quote(tag, safe='')}"
+    assets = [
+        {"name": name, "browser_download_url": f"{download_base}/{name}"}
+        for name in RELEASE_ASSET_NAMES
+    ]
+    return {
+        "tag_name": tag,
+        "html_url": f"{base}/{repo}/releases/tag/{urllib.parse.quote(tag, safe='')}",
+        "assets": assets,
+        "body": "",
+        "published_at": "",
+    }
 
 
 def release_version(release: dict[str, Any]) -> str:
@@ -151,7 +203,7 @@ def download_release_exe(
     dest_dir: str | os.PathLike[str] | None = None,
     timeout: float = 120.0,
     progress: Callable[[int, int | None], None] | None = None,
-    api_base: str = "https://api.github.com",
+    github_base: str = GITHUB_BASE,
 ) -> dict[str, Any]:
     """Download and verify Strictor.exe from a GitHub release.
 
@@ -214,7 +266,7 @@ def download_release_exe(
             "release_url": str(release.get("html_url") or ""),
             "published_at": str(release.get("published_at") or ""),
             "body": str(release.get("body") or "")[:1200],
-            "api_base": api_base,
+            "github_base": github_base,
         }
     except Exception:
         try:

@@ -1070,6 +1070,7 @@ class GuiBridge:
             "install_dir": (info.get("install_dir") or "") if info.get("installed") else "",
             "autostart": bool(info.get("autostart")),
             "whats_new": [
+                "Проверка обновлений идёт напрямую через github.com — без лимитов GitHub API",
                 "Кнопка удаления убрана из окна Strictor — приложение удаляется только через меню «Пуск»",
                 "Установка как обычного приложения Windows: меню «Пуск», автозапуск",
                 "Единый интерфейс с мобильным приложением: те же разделы и сценарии",

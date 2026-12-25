@@ -145,6 +145,83 @@ def test_fetch_latest_release_rejects_placeholder_repo(tmp_path):
         updater.fetch_latest_release("your-github-username/strictor")
 
 
+class ReleaseWebServer:
+    """Simulates github.com/<repo>/releases/latest redirect + download URLs."""
+
+    def __init__(self):
+        self.hits: list[str] = []
+        self.files: dict[str, bytes] = {}
+        self.latest_location = "/ynovice/strictor/releases/tag/v9.9.9"
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                outer.hits.append(self.path)
+                if self.path == "/ynovice/strictor/releases/latest" and outer.latest_location:
+                    self.send_response(302)
+                    self.send_header("Location", outer.latest_location)
+                    self.end_headers()
+                    return
+                data = outer.files.get(self.path)
+                if data is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def stop(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+def test_fetch_latest_release_uses_public_redirect_without_api(tmp_path):
+    srv = ReleaseWebServer()
+    try:
+        tag = "v9.9.9"
+        prefix = f"/ynovice/strictor/releases/download/{tag}/"
+        srv.files[prefix + "Strictor.exe"] = PAYLOAD
+        srv.files[prefix + "SHA256SUMS.txt"] = (hashlib.sha256(PAYLOAD).hexdigest() + "  Strictor.exe\n").encode()
+        rel = updater.fetch_latest_release("ynovice/strictor", github_base=srv.base)
+        assert srv.hits == ["/ynovice/strictor/releases/latest"]
+        assert rel["tag_name"] == tag and release_version(rel) == "9.9.9"
+        assert rel["html_url"] == srv.base + f"/ynovice/strictor/releases/tag/{tag}"
+        assets = {a["name"]: a["browser_download_url"] for a in rel["assets"]}
+        assert assets["Strictor.exe"] == srv.base + prefix + "Strictor.exe"
+        assert assets["SHA256SUMS.txt"] == srv.base + prefix + "SHA256SUMS.txt"
+        out = download_release_exe("ynovice/strictor", rel, dest_dir=tmp_path)
+        assert Path(out["exe_path"]).read_bytes() == PAYLOAD
+        assert out["version"] == "9.9.9" and out["tag"] == tag
+    finally:
+        srv.stop()
+
+
+def test_fetch_latest_release_handles_missing_release_and_bad_location():
+    srv = ReleaseWebServer()
+    try:
+        srv.latest_location = "/ynovice/strictor/releases"
+        with pytest.raises(UpdateError, match="нет опубликованных"):
+            updater.fetch_latest_release("ynovice/strictor", github_base=srv.base)
+        srv.latest_location = "/ynovice/strictor/releases/tag/not-a-version"
+        with pytest.raises(UpdateError, match="некорректный тег"):
+            updater.fetch_latest_release("ynovice/strictor", github_base=srv.base)
+        srv.latest_location = ""
+        with pytest.raises(UpdateError, match="не найден"):
+            updater.fetch_latest_release("ynovice/strictor", github_base=srv.base)
+    finally:
+        srv.stop()
+
+
 def test_legacy_update_repo_is_migrated_and_resigned(tmp_path):
     cfg = default_config()
     cfg["updates"]["repo"] = "your-github-username/strictor"
