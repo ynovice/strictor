@@ -45,16 +45,13 @@ function windowLabel(w) { return w && w.start && w.end ? `${w.start}–${w.end}`
 function polWindow(a) { return a && a.window && a.window.start ? `${a.window.start}–${a.window.end}` : 'Без окна'; }
 
 /* ===================================================================== SHELL */
-function shellTitlebar(crumb) {
+function shellTitlebar() {
   const mc = modeChip();
   const pt = (S.snap && S.snap.platform) || {};
   const closeTitle = pt.tray ? 'Свернуть в трей' : 'Закрыть окно';
   const showMode = mc.code !== 'demo';
   return `<div class="titlebar">
     <div class="titlebar-drag pywebview-drag-region" data-action="tb-dblclick"></div>
-    <div class="tb-left">
-      ${crumb ? `<div class="tb-crumb"><span class="slash">/</span><span>${esc(crumb)}</span></div>` : ''}
-    </div>
     <div class="tb-right">
       ${showMode ? `<span class="chip ${mc.code === 'off' ? 'md' : ''} bg-${mc.bg} c-${mc.fg}" style="height:24px;font-size:10px;padding:0 11px;letter-spacing:.02em">${mc.label}</span><span class="tb-sep"></span>` : ''}
       ${winBtn('win-min', 'min', 'Свернуть')}
@@ -98,18 +95,6 @@ function pageHead(o) {
   </div>`;
 }
 
-function crumbFor(route) {
-  const map = {
-    overview: 'Обзор', chat: 'Чат', rules: 'Правила', stats: 'Статистика', more: 'Ещё',
-    rule: 'Правила / Правило', hours: 'Правила / Защищённые часы', cooldown: 'Правила / Охлаждение',
-    categories: 'Правила / Категории', trusted: 'Правила / Доверенные процессы', events: 'Ещё / События',
-    mode: 'Ещё / Режим и контроль', pending: 'Правила / Отложенное изменение', apikey: 'Ещё / API-ключ и баланс',
-    config: 'Ещё / Конфигурация', diagnostics: 'Ещё / Диагностика', about: 'Ещё / Обновление',
-  };
-  let c = map[route.name] || '';
-  if (route.name === 'rule' && route.params && route.params.category) c = `Правила / Правило «${catLabel(route.params.category)}»`;
-  return c;
-}
 function sidebarActive(route) {
   const n = route.name;
   if (n === 'overview') return 'overview';
@@ -710,7 +695,7 @@ function chatScreen() {
 
 Object.assign(window, {
   st, pol, cfg, pstats, leisureCats, catById, catLabel, quotaOf, effMode, modeChip, apiInfo, balanceText, nowTs,
-  pendingOf, allowanceText, daysLabel, polWindow, shellTitlebar, sidebar, pageHead, crumbFor, sidebarActive,
+  pendingOf, allowanceText, daysLabel, polWindow, shellTitlebar, sidebar, pageHead, sidebarActive,
   renderIntegrity, renderInstall, onbBar, onbSchedule, renderOnboarding, overviewScreen, chatScreen, heroStatusBlock,
   chatRightPanel, chatResultCard, lastCheckCard, overviewLimitsCard, onbBalanceText,
 });

@@ -88,9 +88,8 @@ function render() {
   const r = S.route;
   const content = renderRoute(r);
   const active = sidebarActive(r);
-  const crumb = crumbFor(r);
   const isFill = r.name === 'chat';
-  app.innerHTML = `${shellTitlebar(crumb)}<div class="workspace">${sidebar(active)}<main class="main"><div class="main-glow"></div><div class="main-scroll ${isFill ? 'fill' : ''}" id="main-scroll">${content}</div></main></div>`;
+  app.innerHTML = `${shellTitlebar()}<div class="workspace">${sidebar(active)}<main class="main"><div class="main-glow"></div><div class="main-scroll ${isFill ? 'fill' : ''}" id="main-scroll">${content}</div></main></div>`;
   renderOverlayRoot();
   const ms = document.getElementById('main-scroll');
   if (isFill) scrollChat(false);
