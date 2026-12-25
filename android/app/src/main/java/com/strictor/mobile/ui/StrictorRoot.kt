@@ -121,7 +121,6 @@ private fun MainNavigator(vm: MainViewModel) {
                         1 -> ChatScreen(
                             vm = vm,
                             onOpenPending = { push(Route.Pending) },
-                            onOpenMode = { push(Route.Mode) },
                             onOpenAccess = { push(Route.Access) },
                         )
                         2 -> RulesScreen(

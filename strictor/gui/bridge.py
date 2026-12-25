@@ -929,56 +929,11 @@ class GuiBridge:
             return None
 
     # --------------------------------------------------------------- chat
-    def _local_reply(self, text: str) -> dict[str, Any] | None:
-        t = text.strip()
-        low = t.lower()
-        if low not in ("/pending", "/confirm", "/cancel", "/mode", "/exit"):
-            return None
-        if low == "/pending":
-            pv = self.backend.call("pending")
-            p = _dto(pv)
-            if not p.get("pending"):
-                return {"ok": True, "local": True, "reply": "Сейчас нет отложенных изменений.", "result": {"reply": "Сейчас нет отложенных изменений.", "used_ai": False, "effects": [], "ops": []}}
-            p["pending"] = self._enrich_pending(p["pending"], float(p.get("now_ts") or time.time()), {"categories": [], "allowances": {}})
-            p["effect_lines"] = self._enrich_pending(p["pending"], float(p.get("now_ts") or time.time()), {"categories": [], "allowances": {}}).get("effect_lines", [])
-            return {"ok": True, "local": True, "pending": p, "reply": f"Отложенное изменение: {p['pending']['summary']}", "result": {"reply": f"Отложенное изменение: {p['pending']['summary']}", "used_ai": False, "effects": p["pending"].get("effects") or [], "ops": [], "pending": p.get("pending")}}
-        if low == "/mode":
-            st = _dto(self.backend.call("status"))
-            mode = "мягкий" if st.get("mode") == "demo" else "строгий"
-            state = "включён" if st.get("enabled") else "выключен"
-            reply = f"Режим: {mode}, контроль {state}. Охлаждение: {int((st.get('cooldowns') or {}).get('hours', 0))} ч."
-            return {"ok": True, "local": True, "reply": reply, "result": {"reply": reply, "used_ai": False, "effects": [], "ops": []}}
-        if low == "/cancel":
-            pv = self.backend.call("pending")
-            if not pv.pending:
-                reply = "Сейчас нет отложенных изменений."
-                return {"ok": True, "local": True, "reply": reply, "result": {"reply": reply, "used_ai": False, "effects": [], "ops": []}}
-            res = self.backend.call("cancel_pending")
-            r = self._result_payload(res)
-            reply = "Отложенное изменение отменено. Правила остались прежними."
-            return {"ok": True, "local": True, "reply": reply, "result": {**r, "reply": reply, "used_ai": False}}
-        if low == "/confirm":
-            pv = self.backend.call("pending")
-            if not pv.pending:
-                reply = "Сейчас нет отложенных изменений."
-                return {"ok": True, "local": True, "reply": reply, "result": {"reply": reply, "used_ai": False, "effects": [], "ops": []}}
-            if not pv.can_confirm:
-                reply = f"Пауза ещё не закончилась. Осталось {format_remaining(float(pv.remaining_seconds))}."
-                return {"ok": True, "local": True, "reply": reply, "result": {"reply": reply, "used_ai": False, "effects": [], "ops": []}}
-            return self.confirm_pending_request(str(pv.pending.get("id") or ""))
-        if low == "/exit":
-            reply = "Команда /exit доступна только в консольном чате. Закройте окно, чтобы свернуть интерфейс в трей."
-            return {"ok": True, "local": True, "reply": reply, "result": {"reply": reply, "used_ai": False, "effects": [], "ops": []}}
-        return None
-
     @_api
     def chat_send(self, text: str, history: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         msg = (text or "").strip()
         if not msg:
             return {"ok": False, "error": {"code": "empty", "user": "Введите сообщение."}}
-        local = self._local_reply(msg)
-        if local is not None:
-            return local
         hist = []
         for h in (history or [])[-MAX_CHAT_HISTORY:]:
             if isinstance(h, dict) and h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str):
@@ -1070,14 +1025,14 @@ class GuiBridge:
             "install_dir": (info.get("install_dir") or "") if info.get("installed") else "",
             "autostart": bool(info.get("autostart")),
             "whats_new": [
-                "Категории: «Вне категорий» и экран «Категории» без лишних блоков",
-                "Проверка обновлений идёт напрямую через github.com — без лимитов GitHub API",
+                "Журнал событий перенесён со «Статистики» на экран «Ещё»",
+                "Чат со Стражем — только словами: локальные команды удалены",
+                "Десктоп: название только в сайдбаре, без «мягкий» в шапке, ровные кнопки окна",
                 "В меню «Пуск» создаётся только ярлык «Strictor» — без отдельного ярлыка удаления",
-                "Установка как обычного приложения Windows: меню «Пуск», автозапуск",
+                "Категории: «Вне категорий» и экран «Категории» без лишних блоков",
                 "Единый интерфейс с мобильным приложением: те же разделы и сценарии",
-                "Чат со Стражем: правила словами, diff и локальные команды",
                 "Охлаждение и подтверждение",
-                "Статистика, события и диагностика Windows",
+                "Диагностика Windows",
             ],
         }
 

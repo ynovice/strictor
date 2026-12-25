@@ -64,15 +64,14 @@ def test_offline_pending_alias_and_snapshot_shape(tmp_path):
         bridge.close()
 
 
-def test_local_chat_commands_offline(tmp_path):
+def test_chat_has_no_local_commands(tmp_path):
     bridge = make_bridge(tmp_path)
     try:
         res = bridge.chat_send("/mode", [])
-        assert res["ok"] is True and res["local"] is True
-        assert "мягкий" in res["reply"]
-        assert "включён" in res["reply"]
-        res2 = bridge.chat_send("/pending", [])
-        assert res2["ok"] is True and "нет отложенных" in res2["reply"]
+        assert res.get("local") is not True
+        # Slash text is sent to the AI like any other message; the test network is unreachable.
+        assert res["result"]["used_ai"] is True
+        assert res["result"]["status_code"] == "ai_error"
     finally:
         bridge.close()
 

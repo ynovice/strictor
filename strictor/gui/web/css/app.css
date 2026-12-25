@@ -67,10 +67,6 @@ button:disabled{cursor:default}
 .tb-left,.tb-right{position:relative;z-index:1;display:flex;align-items:center;height:100%}
 .tb-left{gap:8px;pointer-events:none}
 .tb-right{margin-left:auto;gap:8px}
-.tb-brand{display:flex;align-items:center;gap:8px}
-.tb-brand .tile{width:24px;height:24px;border-radius:8px}
-.tb-brand .tile .ms{font-size:12px}
-.tb-word{font-family:'Unbounded';font-weight:800;font-size:11.5px;letter-spacing:-.01em}
 .tb-crumb{color:var(--ink500);font-weight:600;font-size:12px;display:flex;align-items:center;gap:8px}
 .tb-crumb .slash{color:var(--ink300);font-weight:500}
 .tb-api{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink500);font-weight:600}
@@ -79,7 +75,7 @@ button:disabled{cursor:default}
 .win-btn{width:32px;height:30px;border:0;background:transparent;border-radius:9px;display:grid;place-items:center;color:var(--ink500);cursor:pointer;pointer-events:auto;transition:background .12s,color .12s}
 .win-btn:hover{background:#fff;color:var(--ink)}
 .win-btn.close:hover{background:var(--red-soft);color:var(--red-text)}
-.win-btn .ms{font-size:17px}
+.win-btn svg{width:16px;height:16px;display:block}
 
 .workspace{flex:1;display:flex;min-height:0;position:relative}
 .sidebar{width:var(--side-w);flex:0 0 var(--side-w);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:24px 14px 16px;background:var(--paper);position:relative;z-index:5}
@@ -308,7 +304,6 @@ button:disabled{cursor:default}
 .prompt-btn:hover{border-color:#D5DAD0;background:#FDFEFB}
 .prompt-btn .ms.arr{margin-left:auto;color:var(--ink400);font-size:17px}
 .chat-dock{flex:none;padding-top:8px}
-.chat-hint{font-size:10.5px;color:var(--ink400);font-weight:500;padding:0 6px 6px}
 .input-dock{height:68px;border-radius:24px;border:1px solid var(--line);background:#fff;box-shadow:0 8px 24px rgba(11,14,12,.055);display:flex;align-items:center;gap:10px;padding:0 12px 0 14px;transition:border-color .12s}
 .input-dock:focus-within{border-color:var(--ink)}
 .input-dock input{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:13px;font-weight:500;color:var(--ink);height:100%}
@@ -316,12 +311,6 @@ button:disabled{cursor:default}
 .send-btn{width:44px;height:44px;border-radius:50%;border:0;background:var(--lime);color:var(--ink);display:grid;place-items:center;flex:none;cursor:pointer}
 .send-btn .ms{font-size:21px}.send-btn:hover{filter:brightness(1.04)}.send-btn:disabled{background:var(--disabled-bg);color:var(--disabled-fg)}
 .send-btn.stop{background:var(--ink);color:var(--lime)}
-.cmd-row{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:14px;cursor:pointer;border:0;background:transparent;width:100%;text-align:left}
-.cmd-row:hover{background:var(--paper)}
-.cmd-row.hl{background:var(--lime-wash)}
-.cmd-row .code{font-size:11.5px;font-weight:700}.cmd-row .nm{font-size:10.5px;color:var(--ink500);font-weight:500;margin-top:1px}
-.cmd-row .val{font-size:11px;font-weight:700;margin-left:auto;white-space:nowrap}
-.cmd-row .val.timer{background:var(--lime-wash);border-radius:8px;padding:2px 6px}
 
 /* rules */
 .perm-row{display:flex;align-items:flex-start;gap:12px;padding:14px 0;position:relative}

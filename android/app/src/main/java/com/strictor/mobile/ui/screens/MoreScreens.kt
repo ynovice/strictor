@@ -204,6 +204,8 @@ fun MoreScreen(
     val state = vm.state
     val key = vm.keyCheck
     val access = vm.access
+    val now = rememberNow(5000)
+    val events = remember(state, now.toLong() / 5) { vm.usage.recentEvents(limit = 40) }
     Column(Modifier.fillMaxSize().background(StrictorColors.Paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(10.dp))
         Text("Ещё", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, color = StrictorColors.Ink)
@@ -276,6 +278,29 @@ fun MoreScreen(
                 MoreRow(Icons.Rounded.HourglassBottom, StrictorColors.Paper2, StrictorColors.Ink500, "Охлаждение", "${state.config.cooldowns.hours} ч", onClick = onOpenCooldowns)
                 DividerLine()
                 MoreRow(Icons.Rounded.Schedule, StrictorColors.Paper2, StrictorColors.Ink500, "Защищённые часы", TimeUtil.formatSchedule(state.policy.protectedHours), onClick = onOpenHours)
+            }
+        }
+
+        SectionLabel("Журнал событий", action = "${events.size}")
+        if (events.isEmpty()) {
+            StrictorCard(Modifier.fillMaxWidth(), corner = 24.dp, elevation = 1.dp) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(Icons.Rounded.History, StrictorColors.Paper2, StrictorColors.Ink400, size = 40.dp, corner = 13.dp, iconSize = 21.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("Пока тихо", fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = StrictorColors.Ink)
+                        Text("Блокировки, изменения правил и проверки появятся здесь.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = StrictorColors.Ink500)
+                    }
+                }
+            }
+        } else {
+            StrictorCard(Modifier.fillMaxWidth(), corner = 24.dp, elevation = 1.dp) {
+                Column(Modifier.padding(vertical = 4.dp)) {
+                    events.forEachIndexed { i, ev ->
+                        EventRow(ev, state.policy, vm::appLabel)
+                        if (i < events.size - 1) Box(Modifier.fillMaxWidth().padding(start = 60.dp).height(1.dp).background(StrictorColors.LineSoft))
+                    }
+                }
             }
         }
 

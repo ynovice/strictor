@@ -343,14 +343,13 @@ class CoreLogicTest {
         assertNull(core.state().pending)
     }
 
-    @Test fun `local commands and cancel work`() = runBlocking {
+    @Test fun `slash text goes to AI and pending cancel works`() = runBlocking {
         val (core, _, ai) = newCore()
-        val pendingRes = core.chat("/pending")
-        assertEquals("local_pending", pendingRes.statusCode)
-        assertFalse(pendingRes.usedAi)
-        val cancel = core.chat("/cancel")
-        assertEquals("local_cancel", cancel.statusCode)
-        // strict control off creates pending, /cancel removes it
+        val res = core.chat("/pending")
+        assertEquals("no_ops", res.statusCode)
+        assertTrue(res.usedAi)
+        assertTrue(ai.calls.contains("chat"))
+        // strict control off creates pending, cancelPending removes it
         core.setMode("strict")
         val off = core.controlOff()
         assertEquals("pending", off.outcome)

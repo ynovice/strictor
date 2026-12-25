@@ -14,11 +14,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,17 +36,13 @@ import com.strictor.mobile.ui.theme.Manrope
 import com.strictor.mobile.ui.theme.StrictorColors
 import com.strictor.mobile.ui.theme.Unbounded
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(vm: MainViewModel, onOpenPending: () -> Unit, onOpenMode: () -> Unit, onOpenAccess: () -> Unit) {
+fun ChatScreen(vm: MainViewModel, onOpenPending: () -> Unit, onOpenAccess: () -> Unit) {
     val state = vm.state
     val messages = vm.messages
     val busy = vm.chatBusy
     var input by remember { mutableStateOf("") }
-    var showCommands by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    val now = rememberNow(1000)
-    val pending = state.pending
 
     LaunchedEffect(messages.size, busy) {
         if (messages.isNotEmpty()) runCatching { listState.animateScrollToItem(messages.size + if (busy) 1 else 0) }
@@ -89,14 +82,7 @@ fun ChatScreen(vm: MainViewModel, onOpenPending: () -> Unit, onOpenMode: () -> U
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (messages.isEmpty()) {
-                item(key = "empty") { ChatEmptyState(onPrompt = { vm.sendChat(it) }, onCommand = { cmd ->
-                    when (cmd) {
-                        "/pending" -> if (pending != null) onOpenPending() else vm.addSystemNote("Отложенных изменений нет.")
-                        "/confirm" -> if (pending != null) onOpenPending() else vm.addSystemNote("Отложенных изменений нет.")
-                        "/cancel" -> vm.sendChat("/cancel")
-                        else -> onOpenMode()
-                    }
-                }) }
+                item(key = "empty") { ChatEmptyState(onPrompt = { vm.sendChat(it) }) }
             }
             items(messages, key = { it.id }) { msg -> ChatMessageItem(msg, onOpenPending = onOpenPending) }
             if (busy) {
@@ -126,7 +112,7 @@ fun ChatScreen(vm: MainViewModel, onOpenPending: () -> Unit, onOpenMode: () -> U
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(36.dp).clip(CircleShape).background(StrictorColors.Paper).clickable { showCommands = true },
+                    Modifier.size(36.dp).clip(CircleShape).background(StrictorColors.Paper),
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Rounded.Bolt, null, tint = StrictorColors.Ink, modifier = Modifier.size(19.dp)) }
                 Spacer(Modifier.width(6.dp))
@@ -155,64 +141,10 @@ fun ChatScreen(vm: MainViewModel, onOpenPending: () -> Unit, onOpenMode: () -> U
             }
         }
     }
-
-    if (showCommands) {
-        ModalBottomSheet(onDismissRequest = { showCommands = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = StrictorColors.White) {
-            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Быстрые команды", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, color = StrictorColors.Ink)
-                        Text("Локально — без обращения к ИИ и без токенов.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = StrictorColors.Ink500)
-                    }
-                    CircleIconButton(Icons.Rounded.Close, onClick = { showCommands = false }, bg = StrictorColors.Paper, border = null, size = 36.dp)
-                }
-                Spacer(Modifier.height(16.dp))
-                CommandRow(Icons.Rounded.HourglassBottom, StrictorColors.AmberSoft, StrictorColors.AmberText, "/pending", "Отложенное изменение", if (pending != null) TimeUtil.formatRemaining(pending.notBeforeTs - now) else null, StrictorColors.AmberText) {
-                    showCommands = false
-                    if (pending != null) onOpenPending() else vm.addSystemNote("Отложенных изменений нет.")
-                }
-                Spacer(Modifier.height(8.dp))
-                CommandRow(Icons.Rounded.CheckCircle, StrictorColors.GreenSoft, StrictorColors.Green, "/confirm", "Подтвердить", if (pending == null) "Нет ожидающих" else if (now < pending.notBeforeTs) "После паузы" else "Готово", StrictorColors.Ink400, enabled = pending != null) {
-                    showCommands = false
-                    onOpenPending()
-                }
-                Spacer(Modifier.height(8.dp))
-                CommandRow(Icons.Rounded.Cancel, StrictorColors.RedSoft, StrictorColors.Red, "/cancel", "Отменить изменение", null, null, enabled = pending != null) {
-                    showCommands = false
-                    vm.cancelPending()
-                }
-                Spacer(Modifier.height(8.dp))
-                CommandRow(Icons.Rounded.Shield, StrictorColors.LimeSoft, StrictorColors.Ink, "/mode", "Режим и контроль", null, null) {
-                    showCommands = false
-                    onOpenMode()
-                }
-                Spacer(Modifier.height(12.dp))
-                Text("Работают офлайн и не расходуют токены.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = StrictorColors.Ink500)
-            }
-        }
-    }
 }
 
 @Composable
-private fun CommandRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tileBg: Color, tileFg: Color, cmd: String, desc: String, right: String?, rightColor: Color?, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (enabled) StrictorColors.White else StrictorColors.Paper)
-            .border(1.dp, StrictorColors.Line, RoundedCornerShape(20.dp)).clickable(enabled = enabled) { onClick() }.padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconTile(icon, tileBg, tileFg, size = 40.dp, corner = 13.dp, iconSize = 22.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(cmd, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = if (enabled) StrictorColors.Ink else StrictorColors.Ink500)
-            Text(desc, fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = StrictorColors.Ink500)
-        }
-        if (right != null) Text(right, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = rightColor ?: StrictorColors.Ink500)
-        else if (enabled) Icon(Icons.Rounded.ChevronRight, null, tint = StrictorColors.Ink300)
-    }
-}
-
-@Composable
-private fun ChatEmptyState(onPrompt: (String) -> Unit, onCommand: (String) -> Unit) {
+private fun ChatEmptyState(onPrompt: (String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.Top) {
             Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(StrictorColors.Ink), contentAlignment = Alignment.Center) {
@@ -242,18 +174,6 @@ private fun ChatEmptyState(onPrompt: (String) -> Unit, onCommand: (String) -> Un
                 Text(text, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = StrictorColors.Ink, modifier = Modifier.weight(1f))
                 Icon(Icons.Rounded.ArrowForward, null, tint = StrictorColors.Ink300, modifier = Modifier.size(17.dp))
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("ЛОКАЛЬНЫЕ КОМАНДЫ", fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.4.sp, color = StrictorColors.Ink400, modifier = Modifier.weight(1f))
-            Text("без токенов", fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp, color = StrictorColors.Ink400)
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            StatusChip("/pending", StrictorColors.Paper2, StrictorColors.Ink, height = 31.dp, fontSize = 12.sp, modifier = Modifier.clickable { onCommand("/pending") })
-            StatusChip("/confirm", StrictorColors.LimeSoft, StrictorColors.Ink, height = 31.dp, fontSize = 12.sp, modifier = Modifier.clickable { onCommand("/confirm") })
-            StatusChip("/cancel", StrictorColors.RedSoft, StrictorColors.RedText, height = 31.dp, fontSize = 12.sp, modifier = Modifier.clickable { onCommand("/cancel") })
-            StatusChip("/mode", StrictorColors.Paper2, StrictorColors.Ink, height = 31.dp, fontSize = 12.sp, modifier = Modifier.clickable { onCommand("/mode") })
         }
     }
 }

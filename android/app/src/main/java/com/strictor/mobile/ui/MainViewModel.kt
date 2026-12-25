@@ -42,7 +42,6 @@ data class StatsPeriodData(
     val blocks: Int,
     val offlineBlocks: Int,
     val api: ApiSummary,
-    val events: List<UsageEvent>,
     val dailyTotals: List<Pair<String, Map<String, Double>>>, // day label, category id -> seconds
 )
 
@@ -204,10 +203,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         messages = messages + message
     }
 
-    fun addSystemNote(text: String) {
-        add(ChatMessage(nextId++, "assistant", text))
-    }
-
     fun clearChat() {
         if (!chatBusy) messages = emptyList()
     }
@@ -215,15 +210,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun sendChat(text: String) {
         val raw = text.trim()
         if (raw.isEmpty() || chatBusy) return
-        // History is built from prior turns only (no cards, errors, system notes or local slash commands).
+        // History is built from prior turns only (no cards or error replies).
         val history = messages
             .filter { it.card == null && !it.isError && (it.role == "user" || it.role == "assistant") }
             .map { it.role to it.text }
-            .filterNot {
-                val t = it.second.trim()
-                t.startsWith("/") || t.startsWith("Отложенное изменение") || t.startsWith("Отложенных изменений") ||
-                    t.startsWith("Неизвестная локальная") || t.startsWith("Правила применены") || t.startsWith("Изменение отменено")
-            }
             .takeLast(12)
         add(ChatMessage(nextId++, "user", raw))
         chatBusy = true
@@ -287,7 +277,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val blocks = usage.countEvents("blocked", start) + usage.countEvents("offline_block", start)
         val offline = usage.countEvents("offline_block", start)
         val api = usage.apiSummary(start)
-        val events = usage.recentEvents(limit = 40, sinceTs = start)
         val daily = mutableListOf<Pair<String, Map<String, Double>>>()
         if (period == "7d" || period == "all") {
             val today = TimeUtil.todayAt(now)
@@ -298,7 +287,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 daily.add(WEEKDAY_SHORT[day.dayOfWeek.value - 1] to leisureIds.associateWith { id -> usage.secondsBetween(listOf(id), ds, de) })
             }
         }
-        return StatsPeriodData(period, cats, blocks, offline, api, events, daily)
+        return StatsPeriodData(period, cats, blocks, offline, api, daily)
     }
 
     fun lastDecisionEvent(): UsageEvent? = usage.recentEvents(limit = 1, kinds = listOf("blocked", "offline_block")).firstOrNull()

@@ -110,7 +110,7 @@ function afterOnbRender() {
 }
 
 /* ---------------------------------------------------------------- routing */
-const PARENT = { rule: 'rules', hours: 'rules', cooldown: 'rules', categories: 'rules', trusted: 'rules', pending: 'rules', events: 'stats', mode: 'more', apikey: 'more', config: 'more', diagnostics: 'more', about: 'more' };
+const PARENT = { rule: 'rules', hours: 'rules', cooldown: 'rules', categories: 'rules', trusted: 'rules', pending: 'rules', events: 'more', mode: 'more', apikey: 'more', config: 'more', diagnostics: 'more', about: 'more' };
 function clearTransient() {
   S.ui.modal = null; S.ui.drawer = null; S.ui.drawerBusy = false; S.ui.challenge = null;
   S.ui.quoteDraft = ''; S.ui.quoteError = ''; S.ui.quoteBusy = false;
@@ -232,8 +232,6 @@ function tickTimers() {
     const rem = Math.max(0, Number(p.not_before_ts) - now);
     const sub = document.querySelector('[data-pending-sub]');
     if (sub && !p.can_confirm) sub.textContent = `До подтверждения ${fmtClock(rem)} · ${fmtDateShort(p.not_before_ts)}`;
-    const ct = document.querySelector('[data-cmd-timer]');
-    if (ct && !p.can_confirm) ct.textContent = fmtClock(rem);
   }
   // auto-refresh pending state when cooldown hits zero
   if (p && !p.can_confirm && Number(p.not_before_ts) - now <= 0) scheduleZeroRefresh();
@@ -361,7 +359,7 @@ async function sendChat(rawText) {
   const r = res.result || {};
   const reply = r.reply || res.reply || '…';
   S.chat.messages.push({ role: 'guardian', text: reply, result: r });
-  if (!res.local && r.used_ai !== false) {
+  if (r.used_ai !== false) {
     S.chat.history.push({ role: 'user', content: text });
     S.chat.history.push({ role: 'assistant', content: reply });
     if (S.chat.history.length > 24) S.chat.history = S.chat.history.slice(-24);
@@ -644,7 +642,6 @@ async function handleAction(action, el, e) {
     /* chat */
     case 'chat-clear': if (S.ui.chatBusy) return; S.chat = { messages: [], history: [] }; S.ui.chatDraft = ''; render(); return;
     case 'chat-prompt': await sendChat(d.text); return;
-    case 'chat-cmd': await sendChat(d.cmd); return;
     case 'chat-send': await sendChat(S.ui.chatDraft); return;
     /* pending */
     case 'pending-confirm': {

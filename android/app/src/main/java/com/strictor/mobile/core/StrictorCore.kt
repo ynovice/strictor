@@ -223,7 +223,6 @@ class StrictorCore(
     suspend fun chat(text: String, history: List<Pair<String, String>> = emptyList()): ChatResult {
         val raw = text.trim()
         if (raw.isEmpty()) return ChatResult(reply = "", statusCode = "empty_message", statusKind = "error", usedAi = false)
-        if (raw.startsWith("/")) handleLocalCommand(raw)?.let { return it }
         val st = state()
         val cfg = st.config
         val now = clock()
@@ -319,39 +318,6 @@ class StrictorCore(
                     policyChanged = true, stateChanged = true,
                 )
             }
-        }
-    }
-
-    private fun handleLocalCommand(raw: String): ChatResult? {
-        val cmd = raw.trim().lowercase()
-        val st = state()
-        val now = clock()
-        return when {
-            cmd == "/pending" -> {
-                val p = st.pending
-                if (p == null) ChatResult("Отложенных изменений нет.", "local_pending", "ok", usedAi = false)
-                else ChatResult(
-                    "Отложенное изменение: ${p.summary}. Пауза охлаждения ${TimeUtil.formatCooldownHours(p.cooldownHours)}; осталось ${TimeUtil.formatRemaining(p.notBeforeTs - now)} (до ${TimeUtil.formatTs(p.notBeforeTs)}).",
-                    "local_pending", "ok", pending = p, usedAi = false,
-                )
-            }
-            cmd == "/cancel" -> {
-                val res = cancelPending()
-                ChatResult(if (res.ok) "Отложенное изменение отменено. Правила остались прежними." else res.message, "local_cancel", if (res.ok) "ok" else "reject", usedAi = false)
-            }
-            cmd == "/confirm" -> {
-                val p = st.pending
-                when {
-                    p == null -> ChatResult("Отложенных изменений нет.", "local_confirm", "reject", usedAi = false)
-                    now < p.notBeforeTs -> ChatResult("Пауза ещё не закончилась. Осталось ${TimeUtil.formatRemaining(p.notBeforeTs - now)}. Подтвердить можно после ${TimeUtil.formatTs(p.notBeforeTs)}.", "local_confirm", "reject", pending = p, usedAi = false)
-                    else -> ChatResult("Пауза истекла. Откройте экран подтверждения и подтвердите изменение.", "local_confirm", "pending", pending = p, usedAi = false)
-                }
-            }
-            cmd == "/mode" -> ChatResult(
-                "${Texts.describeMode(st.runtime)}; контроль ${if (st.runtime.enabled) "включён" else "выключен"}." + (st.pending?.let { " Ожидает подтверждения: ${it.summary}." } ?: ""),
-                "local_mode", "ok", usedAi = false,
-            )
-            else -> ChatResult("Неизвестная локальная команда. Доступны: /pending, /confirm, /cancel, /mode.", "local_unknown", "reject", usedAi = false)
         }
     }
 }

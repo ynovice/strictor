@@ -71,6 +71,16 @@ function relDay(ts, nowTs) {
 function money(v) { return `≈ $${Number(v || 0).toFixed(4)}`; }
 function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
 
+/* ---------- window controls: identical optical box for min / max / close ---------- */
+function winGlyph(kind) {
+  if (kind === 'min') return '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  if (kind === 'max') return '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+  return '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+}
+function winBtn(action, kind, title, cls = '') {
+  return `<button type="button" class="win-btn ${cls}" data-action="${esc(action)}" title="${attr(title)}">${winGlyph(kind)}</button>`;
+}
+
 /* ---------- icons & basic components ---------- */
 function ms(name, size, cls = '', style = '') {
   return `<span class="ms ${cls}" style="${size ? `font-size:${size}px;` : ''}${style}" aria-hidden="true">${esc(name)}</span>`;

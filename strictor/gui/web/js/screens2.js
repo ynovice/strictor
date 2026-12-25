@@ -523,8 +523,7 @@ function statsScreen() {
     left += `<div class="card mt14" style="padding:18px 22px;border-radius:24px">
       <div class="row between"><div class="eb fs15">Распределение</div><span class="med fs11 c-ink400">сегодня · ${fmtMin(total)}</span></div>
       ${total > 0 ? `<div class="row gap20 mt14" style="align-items:center">${donutBlock(156, segs, String(Math.round(total / 60)), 'мин')}<div class="grow">${legendBlock(cats, v.categories, total)}</div></div>` : emptyState('donut_large', 'Пока нет данных', 'Время по контролируемым категориям появится, когда Страж начнёт наблюдение.')}
-    </div>
-    <div class="center row mt14"><button type="button" class="btn link" data-action="nav" data-route="events">Смотреть события ${ms('arrow_forward', 16)}</button></div>`;
+    </div>`;
   } else if (period === '7d') {
     const week = (S.snap.insights && S.snap.insights.week) || [];
     left += `<div class="card mt14" style="padding:18px 22px 14px;border-radius:24px">
@@ -535,8 +534,7 @@ function statsScreen() {
       <div class="mini-stat grow">${tile('block', 'red-soft', 'red-text', 30, { radius: 10, iconSize: 17 })}<div class="v">${v.blocks || 0}</div><div class="l">блокировки</div><div class="s">${v.offline_blocks || 0} ${plural(v.offline_blocks || 0, 'офлайн-блокировка', 'офлайн-блокировки', 'офлайн-блокировок')}</div></div>
       <div class="mini-stat grow">${tile('auto_awesome', 'lilac-soft', 'lilac-text', 30, { radius: 10, iconSize: 17 })}<div class="v">${money(api.cost_usd)}</div><div class="l">расход API</div><div class="s">${num(api.total_tokens || 0)} токенов</div></div>
       <div class="mini-stat grow">${tile('chat_bubble', 'lime-soft', 'ink', 30, { radius: 10, iconSize: 17 })}<div class="v">${api.calls || 0}</div><div class="l">вызовов ИИ</div><div class="s">кэш-хиты ${Math.round(cachePct * 100)}%</div></div>
-    </div>
-    <div class="center row mt14"><button type="button" class="btn link" data-action="nav" data-route="events">Смотреть события ${ms('arrow_forward', 16)}</button></div>`;
+    </div>`;
   } else {
     const hoursRound = Math.round(total / 3600);
     left += `<div class="card mt14" style="padding:18px 22px;border-radius:24px">
@@ -566,10 +564,6 @@ function statsScreen() {
       <div class="mt10">${progress(cachePct, 'lilac', { cls: 'thick', hex: 'var(--lilac)' })}</div>
       <div class="row between mt8"><span class="b fs11 c-lilac-text">Кэш-хиты ${Math.round(cachePct * 100)}%</span><span class="med fs105 muted">вход ${num(api.prompt_tokens || 0)} · выход ${num(api.completion_tokens || 0)}</span></div>
       <div class="med fs105 c-ink400" style="margin-top:12px">DeepSeek Vision · дешевле одной минуты импульса</div>
-    </div>
-    <div class="card" style="padding:18px 20px;border-radius:24px">
-      <div class="row between"><div class="eb fs15">Последние события</div><button type="button" class="btn link" data-action="nav" data-route="events">Все события ${ms('chevron_right', 16)}</button></div>
-      ${events.length ? events.slice(0, 3).map(e => { const m = eventMeta(e); return `<div class="event-row" style="min-height:52px;padding:8px 0">${tile(m.icon, m.bg, m.fg, 32, { radius: 10, iconSize: 18 })}<div class="grow"><div class="ttl" style="font-size:11.5px">${esc(m.title)}</div><div class="sub ellipsis">${esc(m.sub)}</div></div><span class="time">${fmtTime(e.ts)}</span></div>`; }).join('') : '<div class="empty">Пока тихо</div>'}
     </div>`;
   } else if (period === '7d') {
     const week = (S.snap.insights && S.snap.insights.week) || [];
@@ -606,11 +600,6 @@ function statsScreen() {
     <div class="card" style="padding:18px 20px;border-radius:24px">
       <div class="eb fs15">Последние 7 дней</div>
       <div class="mt10">${week.map(d => `<div class="row gap10" style="padding:5px 0"><span class="sb fs11 c-ink500" style="width:24px">${d.label}</span><div class="grow">${progress(Math.max(0, d.total_sec) / Math.max(1, ...week.map(x => x.total_sec)), 'ink', { hex: 'var(--lime-deep)' })}</div><span class="b fs105" style="width:64px;text-align:right">${d.total_sec > 0 ? fmtMinShort(d.total_sec) : '—'}</span></div>`).join('')}</div>
-    </div>
-    <div class="card" style="padding:18px 20px;border-radius:24px">
-      <div class="row between"><div class="eb fs15">События</div></div>
-      ${events.length ? events.slice(0, 3).map(e => { const m = eventMeta(e); return `<div class="event-row" style="min-height:52px;padding:8px 0">${tile(m.icon, m.bg, m.fg, 32, { radius: 10, iconSize: 18 })}<div class="grow"><div class="ttl" style="font-size:11.5px">${esc(m.title)}</div><div class="sub ellipsis">${esc(m.sub)}</div></div><span class="time">${relDay(e.ts, s.now_ts)}</span></div>`; }).join('') : '<div class="empty">Пока тихо</div>'}
-      <button type="button" class="btn link" data-action="nav" data-route="events" style="margin-top:8px">Все события ${ms('arrow_forward', 16)}</button>
     </div>`;
   }
   return `<div class="screen">
@@ -666,6 +655,14 @@ function eventsScreen() {
 }
 
 /* ===================================================================== MORE */
+function eventLogCard() {
+  const events = (S.snap.insights && S.snap.insights.events) || [];
+  return `<div class="card" style="padding:18px 20px;border-radius:24px">
+    <div class="row between"><div class="eb fs15">Журнал событий</div><button type="button" class="btn link" data-action="nav" data-route="events">Все события ${ms('chevron_right', 16)}</button></div>
+    ${events.length ? events.slice(0, 4).map(e => { const m = eventMeta(e); return `<div class="event-row" style="min-height:52px;padding:8px 0">${tile(m.icon, m.bg, m.fg, 32, { radius: 10, iconSize: 18 })}<div class="grow"><div class="ttl" style="font-size:11.5px">${esc(m.title)}</div><div class="sub ellipsis">${esc(m.sub)}</div></div><span class="time">${fmtTime(e.ts)}</span></div>`; }).join('') : '<div class="empty">Пока тихо</div>'}
+  </div>`;
+}
+
 function moreScreen() {
   const s = st();
   const eff = effMode();
@@ -698,6 +695,7 @@ function moreScreen() {
         <div class="card menu-card" style="border-radius:24px">${rows2.map(menuRow).join('')}</div>
       </div>
       <div class="stack gap12">
+        ${eventLogCard()}
         <div class="card" style="padding:18px 20px;border-radius:24px">
           <div class="row between"><div class="eb fs15">Запуск</div>${chip(pt.autostart ? 'Включён' : 'Выключен', { bg: pt.autostart ? 'green-soft' : 'paper2', fg: pt.autostart ? 'green-text' : 'ink500' })}</div>
           <div class="mt10">

@@ -163,28 +163,6 @@ fun StatsScreen(vm: MainViewModel, onOpenChat: () -> Unit) {
             }
         }
 
-        SectionLabel("События", action = "${data.events.size}")
-        if (data.events.isEmpty()) {
-            StrictorCard(Modifier.fillMaxWidth(), corner = 24.dp, elevation = 1.dp) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Icons.Rounded.History, StrictorColors.Paper2, StrictorColors.Ink400, size = 40.dp, corner = 13.dp, iconSize = 21.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("Пока тихо", fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = StrictorColors.Ink)
-                        Text("Блокировки, изменения правил и проверки появятся здесь.", fontFamily = Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = StrictorColors.Ink500)
-                    }
-                }
-            }
-        } else {
-            StrictorCard(Modifier.fillMaxWidth(), corner = 24.dp, elevation = 1.dp) {
-                Column(Modifier.padding(vertical = 4.dp)) {
-                    data.events.forEachIndexed { i, ev ->
-                        EventRow(ev, state.policy, vm::appLabel)
-                        if (i < data.events.size - 1) Box(Modifier.fillMaxWidth().padding(start = 60.dp).height(1.dp).background(StrictorColors.LineSoft))
-                    }
-                }
-            }
-        }
         Spacer(Modifier.height(14.dp))
         StrictorButton("Спросить ИИ о статистике", onClick = onOpenChat, variant = ButtonVariant.Secondary, icon = Icons.Rounded.AutoAwesome, centered = true, height = 48.dp, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(108.dp))
@@ -248,7 +226,7 @@ fun eventMeta(kind: String): Triple<String, androidx.compose.ui.graphics.vector.
 }
 
 @Composable
-private fun EventRow(ev: UsageEvent, policy: Policy, appLabel: (String?) -> String) {
+fun EventRow(ev: UsageEvent, policy: Policy, appLabel: (String?) -> String) {
     val (label, icon, colors) = eventMeta(ev.kind)
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.Top) {
         IconTile(icon, colors.first, colors.second, size = 36.dp, corner = 12.dp, iconSize = 18.dp)

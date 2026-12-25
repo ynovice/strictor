@@ -49,18 +49,17 @@ function shellTitlebar(crumb) {
   const mc = modeChip();
   const pt = (S.snap && S.snap.platform) || {};
   const closeTitle = pt.tray ? 'Свернуть в трей' : 'Закрыть окно';
+  const showMode = mc.code !== 'demo';
   return `<div class="titlebar">
     <div class="titlebar-drag pywebview-drag-region" data-action="tb-dblclick"></div>
     <div class="tb-left">
-      <div class="tb-brand"><span class="tile bg-lime c-ink" style="border-radius:8px">${ms('S', 12)}</span><span class="tb-word">STRICTOR</span></div>
       ${crumb ? `<div class="tb-crumb"><span class="slash">/</span><span>${esc(crumb)}</span></div>` : ''}
     </div>
     <div class="tb-right">
-      <span class="chip ${mc.code === 'off' ? 'md' : ''} bg-${mc.bg} c-${mc.fg}" style="height:24px;font-size:10px;padding:0 11px;letter-spacing:.02em">${mc.label}</span>
-      <span class="tb-sep"></span>
-      <button type="button" class="win-btn" data-action="win-min" title="Свернуть">${ms('remove')}</button>
-      <button type="button" class="win-btn" data-action="win-max" title="Развернуть">${ms('crop_square')}</button>
-      <button type="button" class="win-btn close" data-action="win-close" title="${attr(closeTitle)}">${ms('close')}</button>
+      ${showMode ? `<span class="chip ${mc.code === 'off' ? 'md' : ''} bg-${mc.bg} c-${mc.fg}" style="height:24px;font-size:10px;padding:0 11px;letter-spacing:.02em">${mc.label}</span><span class="tb-sep"></span>` : ''}
+      ${winBtn('win-min', 'min', 'Свернуть')}
+      ${winBtn('win-max', 'max', 'Развернуть')}
+      ${winBtn('win-close', 'close', closeTitle, 'close')}
     </div>
   </div>`;
 }
@@ -103,7 +102,7 @@ function crumbFor(route) {
   const map = {
     overview: 'Обзор', chat: 'Чат', rules: 'Правила', stats: 'Статистика', more: 'Ещё',
     rule: 'Правила / Правило', hours: 'Правила / Защищённые часы', cooldown: 'Правила / Охлаждение',
-    categories: 'Правила / Категории', trusted: 'Правила / Доверенные процессы', events: 'Статистика / События',
+    categories: 'Правила / Категории', trusted: 'Правила / Доверенные процессы', events: 'Ещё / События',
     mode: 'Ещё / Режим и контроль', pending: 'Правила / Отложенное изменение', apikey: 'Ещё / API-ключ и баланс',
     config: 'Ещё / Конфигурация', diagnostics: 'Ещё / Диагностика', about: 'Ещё / Обновление',
   };
@@ -115,7 +114,8 @@ function sidebarActive(route) {
   const n = route.name;
   if (n === 'overview') return 'overview';
   if (n === 'chat') return 'chat';
-  if (n === 'stats' || n === 'events') return 'stats';
+  if (n === 'stats') return 'stats';
+  if (n === 'events') return 'more';
   if (['rules', 'rule', 'hours', 'cooldown', 'categories', 'trusted', 'pending'].includes(n)) return 'rules';
   return 'more';
 }
@@ -203,9 +203,9 @@ function onbBar(meta, rightMeta) {
     </div>
     <div class="row gap8" style="margin-left:auto;position:relative;z-index:1">
       ${rightMeta ? `<span class="meta" style="margin-right:20px">${esc(rightMeta)}</span>` : (meta ? `<span class="meta" style="margin-right:24px">${esc(meta)}</span>` : '')}
-      <button type="button" class="win-btn" data-action="win-min" title="Свернуть">${ms('remove')}</button>
-      <button type="button" class="win-btn" data-action="win-max" title="Развернуть">${ms('crop_square')}</button>
-      <button type="button" class="win-btn close" data-action="win-close" title="${pt.tray ? 'Свернуть в трей' : 'Закрыть окно'}">${ms('close')}</button>
+      ${winBtn('win-min', 'min', 'Свернуть')}
+      ${winBtn('win-max', 'max', 'Развернуть')}
+      ${winBtn('win-close', 'close', pt.tray ? 'Свернуть в трей' : 'Закрыть окно', 'close')}
     </div>
   </div>`;
 }
@@ -638,7 +638,7 @@ function chatResultCard(res) {
     return `<div class="chat-card green">
       <div class="hd">${tile('check_circle', 'green-soft', 'green-text', 38, { radius: 13, iconSize: 23 })}<div><div class="ttl c-green-text">Применено${demo ? ' · мягкий режим' : ''}</div><div class="sub">${esc(res.summary || 'Изменение вступило в силу')}</div></div></div>
       ${lines.length ? `<div class="body"><div class="divider" style="border-color:#D3EEE0"></div>${lines.map(l => `<div class="diff-row"><span class="lab">${esc(l)}</span><span class="new">${ms('check', 15)}</span></div>`).join('')}</div>` : ''}
-      <div class="body mt10 row gap6 c-ink500 med fs115">${ms('info', 15)}<span>${res.used_ai ? 'Применено сразу · токены чата учтены' : 'Локальная команда · 0 токенов'}</span></div>
+      <div class="body mt10 row gap6 c-ink500 med fs115">${ms('info', 15)}<span>${res.used_ai ? 'Применено сразу · токены чата учтены' : 'Применено'}</span></div>
     </div>`;
   }
   return '';
@@ -649,21 +649,7 @@ function chatRightPanel() {
   const p = s.pending;
   const mc = modeChip();
   const cool = ((s.config || {}).cooldowns || {}).hours;
-  const pendVal = p ? (p.can_confirm ? 'готово' : fmtClock(p.remaining_seconds)) : 'нет';
-  const cmds = [
-    ['/pending', 'Отложенное изменение', 'hourglass_top', 'amber-soft', 'amber-text', pendVal, !!p, '/pending'],
-    ['/confirm', 'Подтвердить', 'check_circle', 'green-soft', 'green-text', p ? (p.can_confirm ? 'сейчас' : 'после паузы') : '—', false, '/confirm'],
-    ['/cancel', 'Отменить изменение', 'cancel', 'red-soft', 'red-text', '', false, '/cancel'],
-    ['/mode', 'Текущий режим', 'shield', 'lilac-soft', 'lilac-text', mc.label, false, '/mode'],
-  ];
   return `<div class="chat-right">
-    <div class="card" style="padding:18px 20px;border-radius:24px">
-      <div class="eb fs15">Локальные команды</div>
-      <div class="med fs11 muted mt4">Без обращения к ИИ и токенов</div>
-      <div class="mt10">${cmds.map(([code, title, ic, bg, fg, val, hl, send]) => `<button type="button" class="cmd-row ${hl ? 'hl' : ''}" data-action="chat-cmd" data-cmd="${esc(send)}">${tile(ic, bg, fg, 32, { radius: 11, iconSize: 18 })}<div class="grow"><div class="code">${code}</div><div class="nm">${title}</div></div>${val ? `<span class="val ${p && code === '/pending' && !p.can_confirm ? 'timer' : ''}" ${p && code === '/pending' ? 'data-cmd-timer' : ''}>${esc(val)}</span>` : ''}</button>`).join('')}</div>
-      <div class="divider" style="margin-bottom:8px"></div>
-      <div class="row gap6 c-ink400 sb fs105">${ms('offline_bolt', 15)}<span>Работают офлайн · 0 токенов</span></div>
-    </div>
     <div class="card" style="padding:18px 20px;border-radius:24px">
       <div class="eb fs15">Как это работает</div>
       <div class="mt10">${[['auto_awesome', 'lime-soft', 'ink', 'Страж проверяет последствия'], ['bolt', 'green-soft', 'green-text', 'Ужесточения — сразу'], ['hourglass_top', 'amber-soft', 'amber-text', 'Послабления — пауза и подтверждение']].map(([ic, bg, fg, t]) => `<div class="row gap10" style="padding:5px 0">${tile(ic, bg, fg, 32, { radius: 11, iconSize: 18 })}<span class="sb fs12">${t}</span></div>`).join('')}</div>
@@ -710,10 +696,9 @@ function chatScreen() {
       <div class="chat-left">
         <div class="chat-feed" id="chat-feed">${feed}${busy ? `<div class="msg-guardian">${avatar(34)}<div class="bubble"><span class="busy-dot"></span> <span class="busy-dot" style="animation-delay:.15s;margin-left:4px"></span> <span class="busy-dot" style="animation-delay:.3s;margin-left:4px"></span> <span class="muted" style="margin-left:8px">Страж думает…</span></div></div>` : ''}</div>
         <div class="chat-dock">
-          <div class="chat-hint">Опишите изменение словами</div>
           <div class="input-dock">
             ${tile('bolt', 'lime-soft', 'ink', 36, { radius: 12, iconSize: 20 })}
-            <input id="chat-input" type="text" placeholder="${S.chat.messages.length ? 'Опишите изменение…' : 'Опишите изменение…'}" value="${attr(S.ui.chatDraft || '')}" data-chat-input autocomplete="off" ${busy ? 'disabled' : ''}>
+            <input id="chat-input" type="text" placeholder="Опишите изменение…" value="${attr(S.ui.chatDraft || '')}" data-chat-input autocomplete="off" ${busy ? 'disabled' : ''}>
             <button type="button" class="send-btn" data-action="chat-send" title="Отправить" ${busy || !(S.ui.chatDraft || '').trim() ? 'disabled' : ''}>${ms('arrow_upward', 21)}</button>
           </div>
         </div>
