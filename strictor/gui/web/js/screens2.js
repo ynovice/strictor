@@ -903,8 +903,8 @@ function aboutScreen() {
     </div>
     ${updNote ? `<div class="mt12">${updNote}</div>` : ''}
     <div class="card mt14" style="padding:20px 22px;border-radius:24px">
-      <div class="eb fs15">Что нового в ${esc(String(a.version).split('.')[0])}.${esc(String(a.version).split('.')[1] || '0')}</div>
-      <div class="med fs11 muted" style="margin-top:3px">Первый релиз единого интерфейса Strictor Desktop</div>
+      <div class="eb fs15">Что нового в ${esc(a.version)}</div>
+      <div class="med fs11 muted" style="margin-top:3px">Обновления выходят с GitHub Releases</div>
       <div class="mt10">${(a.whats_new || []).map(t => `<div class="check-line">${ms('check_circle', 17, 'c-green')}<div class="grow">${esc(t)}</div></div>`).join('')}</div>
     </div>
     ${canInstall || installing ? `<div class="mt16">${btn(installing ? 'Скачиваем и устанавливаем…' : `Скачать и установить ${upd.latest}`, 'update-install', { variant: 'primary', full: true, lg: true, disabled: installing || !!S.ui.updateBusy, icon: 'system_update_alt' })}</div>` : ''}
@@ -917,12 +917,6 @@ function aboutScreen() {
         <div class="kv"><span class="k">Версия</span><span class="v">${esc(a.version)}</span></div>
         <div class="kv"><span class="k">Лицензия</span><span class="v">${esc(a.license || 'MIT')}</span></div>
       </div>
-    </div>
-    <div style="background:var(--red-soft);border-radius:24px;padding:18px 20px">
-      ${tile('delete', 'white', 'red-text', 36, { radius: 12, iconSize: 19 })}
-      <div class="b c-red-text fs125" style="margin-top:10px">Удаление</div>
-      <div class="med fs11" style="color:var(--ink700);margin-top:6px;line-height:1.42">${a.installed ? 'Удаление из этого окна или меню «Пуск». Правила, статистика и ключ сохранятся; данные можно удалить вместе с приложением.' : 'Удаление доступно в установленной версии Strictor. Правила, статистика и ключ сохранятся.'}</div>
-      <button type="button" class="btn link red" style="margin-top:10px" data-action="uninstall-app">Удалить Strictor… ${ms('arrow_forward', 15)}</button>
     </div>
   </div>`;
   return `<div class="screen">${pageHead({ title: 'Обновление и о приложении', sub: 'Версия, что нового и проверка GitHub Releases.', back: true })}

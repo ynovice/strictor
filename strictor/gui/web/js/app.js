@@ -21,7 +21,7 @@ window.S = {
     maskedKey: null, keyForm: { open: false, value: '', busy: false, error: null }, keyCheckBusy: false,
     configData: null, configDraft: {}, configAll: false, cfgBusy: false,
     diag: null, diagBusy: false, aboutData: null, updateResult: null, updateBusy: false, updateInstalling: false,
-    installBusy: false, installDone: null, installError: null, installAutostart: true, uninstallPurge: false,
+    installBusy: false, installDone: null, installError: null, installAutostart: true,
     _drawerSeq: 0,
   },
 };
@@ -596,7 +596,7 @@ async function handleAction(action, el, e) {
     case 'onb-cd-set': S.onb.cooldown = clamp(Number(d.value), 0, 720); render(); return;
     case 'onb-starter': { const id = d.starter; S.onb.starters[id] = !S.onb.starters[id]; render(); return; }
     case 'onb-autostart': S.onb.autostart = !S.onb.autostart; render(); return;
-    /* installer / uninstaller */
+    /* installer */
     case 'install-toggle-autostart': S.ui.installAutostart = !S.ui.installAutostart; render(); return;
     case 'install-run': {
       if (S.ui.installBusy) return;
@@ -614,8 +614,6 @@ async function handleAction(action, el, e) {
       render(); return;
     }
     case 'install-launch': await call('install_launch'); return;
-    case 'uninstall-app': S.ui.uninstallPurge = false; S.ui.modal = { type: 'uninstall' }; renderOverlayRoot(); return;
-    case 'uninstall-purge-toggle': S.ui.uninstallPurge = !S.ui.uninstallPurge; renderOverlayRoot(); return;
     case 'onb-next': {
       const step = S.onb.step;
       if (step === 1) { if (!S.onb.keyChecked) { const ok = await onbCheckKey(); if (!ok) return; } S.onb.step = 2; render(); }
@@ -799,7 +797,6 @@ async function handleAction(action, el, e) {
       const r = await call('open_url', url); if (!r || !r.ok) showToast(errText(r, 'Не удалось открыть ссылку'), 'error', 3600);
       return;
     }
-    case 'uninstall-hint': S.ui.uninstallPurge = false; S.ui.modal = { type: 'uninstall' }; renderOverlayRoot(); return;
     /* drawer */
     case 'drawer-close': if (S.ui.drawerBusy) return; S.ui.drawer = null; renderOverlayRoot(); return;
     case 'drawer-scrim': if (S.ui.drawerBusy) return; S.ui.drawer = null; renderOverlayRoot(); return;
@@ -841,15 +838,6 @@ async function handleModalConfirm(kind, el) {
   }
   if (kind === 'cancel-pending') { S.ui.modal = null; renderOverlayRoot(); const res = await call('cancel_pending'); await handleMutationResponse(res, { goPending: false }); return; }
   if (kind === 'exit-app') { S.ui.modal = null; renderOverlayRoot(); await call('win_exit'); return; }
-  if (kind === 'uninstall-app') {
-    const purge = !!S.ui.uninstallPurge;
-    S.ui.modal = null; renderOverlayRoot();
-    let res;
-    try { res = await call('uninstall_app', purge); } catch (err) { res = { ok: false, error: { user: 'Ошибка: ' + (err && err.message ? err.message : err) } }; }
-    if (!res || !res.ok) { showToast(errText(res, 'Не удалось запустить удаление'), 'error', 4600); return; }
-    showToast('Strictor удаляется… Окно закроется автоматически.', '', 5000);
-    return;
-  }
   if (kind === 'applied-rules') { S.ui.modal = null; renderOverlayRoot(); go('rules'); return; }
 }
 

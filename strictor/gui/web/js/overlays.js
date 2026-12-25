@@ -64,16 +64,6 @@ function modalHtml() {
       <div class="dialog-text">Категория станет полностью запрещена — даже вне защищённых часов и в пределах прежних лимитов.</div>
       <div class="mt14">${note('Отзыв разрешения — ужесточение: запрет вступает в силу сразу, без паузы и цитаты — и в мягком режиме, и в строгом.', strict ? 'amber' : 'gray', strict ? 'bolt' : 'info')}</div>
       <div class="dialog-actions">${btn('Отозвать разрешение', 'modal-confirm', { variant: 'danger', full: true, lg: true, data: { kind: 'revoke-allowance', category: m.category }, icon: 'block' })}${btn('Оставить разрешение', 'modal-close', { variant: 'secondary', full: true, center: true, icon: null })}</div>`;
-  } else if (m.type === 'uninstall') {
-    const purge = !!S.ui.uninstallPurge;
-    body = `${tile('delete', 'red-soft', 'red-text', 46, { radius: 15, iconSize: 24 })}${closeBtn}
-      <h2>Удалить Strictor?</h2>
-      <div class="dialog-text">Приложение, ярлыки в меню «Пуск» и автозапуск будут удалены. Фоновый Страж остановится.</div>
-      <div class="panel mt16" style="display:flex;align-items:center;gap:12px;padding:14px 16px">
-        <div class="grow"><div class="b fs125">Также удалить данные и API-ключ</div><div class="med fs11 muted" style="margin-top:3px">Правила, статистика и сохранённый ключ будут удалены без возможности восстановления</div></div>
-        ${toggle(purge, 'uninstall-purge-toggle')}
-      </div>
-      <div class="dialog-actions">${btn('Удалить Strictor', 'modal-confirm', { variant: 'danger', full: true, lg: true, data: { kind: 'uninstall-app' }, icon: 'delete' })}${btn('Отмена', 'modal-close', { variant: 'secondary', full: true, center: true, icon: null })}</div>`;
   } else if (m.type === 'confirm') {
     body = `${tile(m.icon || 'info', 'amber-soft', 'amber-text', 46, { radius: 15, iconSize: 25 })}${closeBtn}<h2>${esc(m.title || 'Подтвердить действие?')}</h2><div class="dialog-text">${esc(m.text || '')}</div>
       <div class="dialog-actions">${btn(m.confirmLabel || 'Подтвердить', 'modal-confirm', { variant: m.danger ? 'danger' : 'primary', full: true, lg: true, data: { kind: m.kind } })}${btn(m.cancelLabel || 'Отмена', 'modal-close', { variant: 'secondary', full: true, center: true, icon: null })}</div>`;

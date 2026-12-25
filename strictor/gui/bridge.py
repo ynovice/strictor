@@ -1070,7 +1070,8 @@ class GuiBridge:
             "install_dir": (info.get("install_dir") or "") if info.get("installed") else "",
             "autostart": bool(info.get("autostart")),
             "whats_new": [
-                "Установка как обычного приложения Windows: меню «Пуск», автозапуск, удаление",
+                "Кнопка удаления убрана из окна Strictor — приложение удаляется только через меню «Пуск»",
+                "Установка как обычного приложения Windows: меню «Пуск», автозапуск",
                 "Единый интерфейс с мобильным приложением: те же разделы и сценарии",
                 "Чат со Стражем: правила словами, diff и локальные команды",
                 "Охлаждение и подтверждение цитатой",
@@ -1078,7 +1079,7 @@ class GuiBridge:
             ],
         }
 
-    # ------------------------------------------------------ install/uninstall
+    # ----------------------------------------------------------------- install
     @_api
     def install_app(self, autostart: bool = True) -> dict[str, Any]:
         from .installer import install_from_running_exe
@@ -1104,15 +1105,6 @@ class GuiBridge:
 
         if not launch_installed():
             return {"ok": False, "error": {"code": "launch_failed", "user": "Не удалось запустить установленный Strictor."}}
-        threading.Timer(0.25, self._quit_window).start()
-        return {"ok": True}
-
-    @_api
-    def uninstall_app(self, purge: bool = False) -> dict[str, Any]:
-        from .installer import spawn_uninstall_worker
-
-        if not spawn_uninstall_worker(bool(purge), self.data_dir):
-            return {"ok": False, "error": {"code": "not_installed", "user": "Удаление доступно только в установленной версии Strictor."}}
         threading.Timer(0.25, self._quit_window).start()
         return {"ok": True}
 
