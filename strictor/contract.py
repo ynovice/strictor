@@ -29,6 +29,7 @@ CMD_CHECK_API_KEY = "core.check_api_key"
 CMD_GET_CONFIG = "core.get_config"
 CMD_PREVIEW_CONFIG = "core.preview_config"
 CMD_APPLY_CONFIG = "core.apply_config"
+CMD_APPLY_OPS = "core.apply_ops"
 CMD_RELOAD = "core.reload"
 
 
@@ -156,6 +157,7 @@ class StatsView(_DTO):
     offline_blocks: int
     api: dict[str, Any]
     events: list[dict[str, Any]]
+    category_labels: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

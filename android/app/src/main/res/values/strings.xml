@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Strictor</string>
+    <string name="accessibility_service_label">Strictor — страж дисциплины</string>
+    <string name="accessibility_service_description">Сервис специальных возможностей определяет активное приложение и делает снимок экрана, чтобы Strictor мог классифицировать содержимое. Данные отправляются только в настроенный DeepSeek API.</string>
+    <string name="notification_listener_label">Strictor — пауза воспроизведения</string>
+</resources>

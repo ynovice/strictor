@@ -6,6 +6,7 @@ from PIL import Image
 
 from strictor.config import default_config
 from strictor.deepseek import DeepSeekError
+from strictor.media_win import MediaPlaybackInfo
 from strictor.monitor import Monitor
 from strictor.store import StateStore, default_policy
 from strictor.usage import UsageStore
@@ -44,7 +45,8 @@ def payload(cat, conf=0.95, activity="тест", deny=None, reason="причин
     return {"activity": activity, "category": cat, "confidence": conf, "reason": reason, "deny_rule_id": deny}
 
 
-def make_monitor(tmp_path, client, *, clock=None, cfg=None, policy=None, metrics=None, fg=None, blocks=None, events=None):
+def make_monitor(tmp_path, client, *, clock=None, cfg=None, policy=None, metrics=None, fg=None, blocks=None, events=None,
+                 media_fn=None, classify_media_fn=None, pause_media_fn=None, idle_fn=None, locked_fn=None):
     cfg = cfg or default_config()
     cfg["fail_closed"]["backoff_initial_seconds"] = 5.0
     cfg["fail_closed"]["backoff_max_seconds"] = 60.0
@@ -60,7 +62,10 @@ def make_monitor(tmp_path, client, *, clock=None, cfg=None, policy=None, metrics
         process_metrics=metrics or (lambda pid, proc: (10.0, 500.0)),
         screenshot_fn=lambda hwnd: Image.new("RGB", (64, 36), "white"),
         foreground_fn=lambda: current["win"],
-        idle_fn=lambda: 0.0, locked_fn=lambda: False, clock=clock,
+        idle_fn=idle_fn or (lambda: 0.0), locked_fn=locked_fn or (lambda: False), clock=clock,
+        media_fn=media_fn or (lambda: []),
+        classify_media_fn=classify_media_fn,
+        pause_media_fn=pause_media_fn,
         on_event=lambda k, d: events.append((k, d)),
     )
     return m, store, usage, current, blocks, clock, events
@@ -95,6 +100,65 @@ def test_trusted_process_uses_no_api(tmp_path):
     assert client.calls == [] and blocks == []
     st = m.get_status()
     assert st["decision"] == "allow" and st["source"] == "trusted"
+
+
+def test_windows_shell_windows_are_trusted(tmp_path):
+    cases = [
+        ("ShellExperienceHost.exe", "Action Center"),
+        ("StartMenuExperienceHost.exe", "Start"),
+        ("SearchHost.exe", "Search"),
+        ("SystemSettings.exe", "Settings"),
+        ("mspaint.exe", "Untitled - Paint"),
+    ]
+    for i, (proc, title) in enumerate(cases):
+        client = FakeClient([])
+        fg = {"win": WindowInfo(hwnd=1, pid=4242, process=proc, title=title)}
+        m, _, _, _, blocks, _, _ = make_monitor(tmp_path / f"w{i}", client, fg=fg)
+        m._tick()
+        st = m.get_status()
+        assert client.calls == [] and blocks == [], proc
+        assert st["decision"] == "allow" and st["source"] == "trusted", (proc, st)
+
+
+def test_windows_shell_overlays_are_ignored_and_keep_last_check(tmp_path):
+    client = FakeClient([payload("education", activity="лекция")])
+    fg = {"win": WindowInfo(hwnd=1, pid=4242, process="firefox.exe", title="Лекция — Mozilla Firefox")}
+    m, _, _, cur, blocks, clock, _ = make_monitor(tmp_path, client, fg=fg)
+    m._tick()
+    assert len(client.calls) == 1 and blocks == []
+    overlays = [
+        WindowInfo(hwnd=2, pid=5001, process="explorer.exe", title="Task Switching"),
+        WindowInfo(hwnd=3, pid=5002, process="explorer.exe", title="Переключение задач"),
+        WindowInfo(hwnd=4, pid=5003, process="explorer.exe", title="", class_name="XamlExplorerHostIslandWindow"),
+        WindowInfo(hwnd=5, pid=5004, process="ShellHost.exe", title="Quick Settings"),
+        WindowInfo(hwnd=6, pid=5005, process="ShellExperienceHost.exe", title="Быстрые настройки", class_name="Windows.UI.Core.CoreWindow"),
+        WindowInfo(hwnd=7, pid=5006, process="ShellHost.exe", title=""),
+    ]
+    for win in overlays:
+        cur["win"] = win
+        m._tick()
+        st = m.get_status()
+        assert st["process"] == "firefox.exe", win
+        assert st["title"] == "Лекция — Mozilla Firefox", win
+        assert st["state"] == "monitoring" and st["decision"] == "allow", win
+        assert len(client.calls) == 1 and blocks == [], win
+    last = m.get_status()["last_non_terminal"]
+    assert last and last["process"] == "firefox.exe"
+
+
+def test_trusted_matching_ignores_exe_suffix_and_case(tmp_path):
+    cfg = default_config()
+    cfg["monitor"]["trusted_processes"] = ["ShellExperienceHost", "EXPLORER"]
+    client = FakeClient([])
+    fg = {"win": WindowInfo(hwnd=1, pid=4242, process="ShellExperienceHost.exe", title="Action Center")}
+    m, _, _, cur, blocks, _, _ = make_monitor(tmp_path, client, cfg=cfg, fg=fg)
+    m._tick()
+    assert client.calls == [] and blocks == []
+    assert m.get_status()["source"] == "trusted"
+    cur["win"] = WindowInfo(hwnd=2, pid=4243, process="explorer.exe", title="Downloads — File Explorer")
+    m._tick()
+    assert client.calls == [] and blocks == []
+    assert m.get_status()["source"] == "trusted"
 
 
 def test_cache_reuse_ttl_and_title_change(tmp_path):
@@ -295,3 +359,229 @@ def test_cpu_metrics_cache_persistence_signed(tmp_path):
     m2, _, _, _, _, _, _ = make_monitor(tmp_path, client2, clock=clock, fg=cur)
     m2._tick()
     assert client2.calls == []
+
+
+def test_desktop_ui_window_is_ignored_and_not_displayed(tmp_path):
+    cases = [
+        ("python.exe", "Strictor — Страж дисциплины"),
+        ("pythonw.exe", "  Strictor  —  Страж дисциплины "),
+        ("strictor.exe", "Strictor — Страж дисциплины"),
+        ("Strictor.exe", "Strictor — agent"),
+    ]
+    for i, (proc, title) in enumerate(cases):
+        client = FakeClient([payload("education", activity="лекция")])
+        fg = {"win": WindowInfo(hwnd=1, pid=4242, process="firefox.exe", title="Лекция — Mozilla Firefox")}
+        m, _, _, cur, blocks, _, _ = make_monitor(tmp_path / f"ui{i}", client, fg=fg)
+        m._tick()
+        assert len(client.calls) == 1 and blocks == []
+        cur["win"] = WindowInfo(hwnd=2, pid=4243, process=proc, title=title)
+        m._tick()
+        st = m.get_status()
+        assert len(client.calls) == 1 and blocks == [], proc
+        assert st["process"] == "firefox.exe" and st["title"] == "Лекция — Mozilla Firefox", (proc, st)
+        assert "strictor" not in st["process"].lower() and "strictor" not in st["title"].lower()
+    # Without a previous real check the own UI leaves no Strictor data in the snapshot.
+    client = FakeClient([])
+    fg = {"win": WindowInfo(hwnd=1, pid=4242, process="strictor.exe", title="Strictor — Страж дисциплины")}
+    m, _, _, _, blocks, _, _ = make_monitor(tmp_path / "own_only", client, fg=fg)
+    m._tick()
+    st = m.get_status()
+    assert client.calls == [] and blocks == []
+    assert st["process"] == "" and st["title"] == "" and st["decision"] == "", st
+    # A regular python window is not mistaken for the Strictor UI.
+    client = FakeClient([payload("education")])
+    fg = {"win": WindowInfo(hwnd=1, pid=4242, process="python.exe", title="train_model.py — Jupyter")}
+    m, _, _, _, blocks, _, _ = make_monitor(tmp_path / "other", client, fg=fg)
+    m._tick()
+    assert len(client.calls) == 1
+
+
+# ------------------------------------------------------------------ media playback
+
+def _pol_with_music(daily=60, session_minutes=None, weekly_minutes=None):
+    p = default_policy([])
+    p["allowances"]["music"] = {
+        "daily_minutes": daily, "weekly_minutes": weekly_minutes, "session_minutes": session_minutes,
+        "max_days_per_week": None, "rest_days_between": None, "allowed_days": None, "window": None, "note": "",
+    }
+    return p
+
+
+def _track(title="Саундтрек-\"жмурки\"", artist="Бутусов", *, process="Telegram.exe", pid=11728, hwnd=777,
+           app_id="Telegram.TelegramDesktop.1b28ff37450eaf052a346e034e617de3"):
+    return MediaPlaybackInfo(
+        app_id=app_id, process=process, pid=pid, hwnd=hwnd, title=title, artist=artist, source="smtc",
+    )
+
+
+def test_background_telegram_music_is_classified_even_on_trusted_work_window(tmp_path, monkeypatch):
+    import strictor.core.monitor as monitor_mod
+
+    minimized = []
+    monkeypatch.setattr(monitor_mod, "minimize_window", lambda hwnd: minimized.append(hwnd))
+    client = FakeClient([payload("music", 0.95, activity="музыка в Telegram")])
+    fg = {"win": WindowInfo(hwnd=1, pid=4242, process="code.exe", title="main.py — Visual Studio Code")}
+    paused = []
+    m, _, usage, _, blocks, clock, _ = make_monitor(
+        tmp_path, client, fg=fg, media_fn=lambda: [_track()],
+        pause_media_fn=lambda info: paused.append(info) or True,
+    )
+    m._tick()
+    # Foreground is trusted work (no screenshot API call), while the playing track is classified.
+    assert client.calls == ["classify"]
+    assert len(blocks) == 1
+    req = blocks[0]
+    assert req["background_media"] is True
+    assert req["decision"]["reason_code"] == "no_allowance" and req["verdict"]["category"] == "music"
+    assert req["window"]["process"] == "Telegram.exe"
+    assert "Бутусов" in req["window"]["title"] and "жмурки" in req["window"]["title"]
+    assert req["media"]["title"] == "Саундтрек-\"жмурки\""
+    # A background media violation pauses playback but does not minimize the unrelated foreground app.
+    assert [p.process for p in paused] == ["Telegram.exe"]
+    assert minimized == []
+    assert m.overlay_active.is_set()
+    st = m.get_status()
+    assert st["state"] == "blocked" and st["category"] == "music" and st["process"] == "Telegram.exe"
+    assert usage.seconds_between(("music",), 0, clock.t + 100) == 0.0
+
+
+def test_playing_media_accrues_limits_and_blocks_when_exhausted(tmp_path, monkeypatch):
+    import strictor.core.monitor as monitor_mod
+
+    minimized = []
+    monkeypatch.setattr(monitor_mod, "minimize_window", lambda hwnd: minimized.append(hwnd))
+    client = FakeClient([payload("music", 0.95, activity="музыка в Telegram")])
+    fg = {"win": None}
+    paused = []
+    media = {"items": [_track()]}
+    m, _, usage, _, blocks, clock, _ = make_monitor(
+        tmp_path, client, fg=fg, policy=_pol_with_music(daily=1),
+        media_fn=lambda: list(media["items"]),
+        pause_media_fn=lambda info: paused.append(info) or True,
+    )
+    t0 = clock.t
+    m._tick()  # first tick only introduces the media, no elapsed time yet
+    assert client.calls == ["classify"] and blocks == []
+    clock.t = t0 + 0.7
+    m._tick()
+    clock.t = t0 + 1.4
+    m._tick()
+    used = usage.seconds_between(("music",), t0 - 10, t0 + 100)
+    assert 1.0 <= used <= 1.6, used
+    assert client.calls == ["classify"] and blocks == []
+    # Exhaust the daily allowance; the next playing-media tick blocks without another API call.
+    usage.add_usage("music", 60 - used, clock.t)
+    clock.t += 0.7
+    m._tick()
+    assert len(blocks) == 1
+    assert blocks[0]["decision"]["reason_code"] == "daily_limit"
+    assert blocks[0]["background_media"] is True
+    assert [p.process for p in paused] == ["Telegram.exe"]
+    assert minimized == []  # foreground was none/desktop; background media never minimizes another app
+    # After the overlay closes, playback paused -> no active media -> no further blocks/accrual.
+    m.overlay_closed("minimize")
+    media["items"] = []
+    before = usage.seconds_between(("music",), t0 - 10, t0 + 100)
+    clock.t += 5.0
+    m._tick()
+    assert len(blocks) == 1
+    assert usage.seconds_between(("music",), t0 - 10, t0 + 100) == before
+
+
+def test_non_playing_media_does_not_consume_limits_or_trigger_api(tmp_path):
+    client = FakeClient([])
+    fg = {"win": WindowInfo(hwnd=1, pid=4242, process="code.exe", title="main.py — Visual Studio Code")}
+    m, _, usage, _, blocks, clock, _ = make_monitor(tmp_path, client, fg=fg, policy=_pol_with_music(daily=60))
+    for _ in range(5):
+        m._tick()
+        clock.t += 0.7
+    assert client.calls == []
+    assert blocks == []
+    assert usage.seconds_between(("music",), 0, clock.t + 10) == 0.0
+
+
+def test_media_is_classified_regardless_of_foreground_state(tmp_path):
+    cases = [
+        ("no_window", {"win": None}, None, None),
+        ("own_strictor_window", {"win": WindowInfo(hwnd=2, pid=999, process="Strictor.exe", title="Strictor — Страж дисциплины")}, None, None),
+        ("locked_screen", {"win": WindowInfo(hwnd=1, pid=4242, process="LockApp.exe", title="Lock")}, None, lambda: True),
+        ("idle_foreground", {"win": WindowInfo(hwnd=1, pid=4242, process="firefox.exe", title="Working")}, lambda: 9999.0, lambda: False),
+    ]
+    for i, (name, fg, idle_fn, locked_fn) in enumerate(cases):
+        client = FakeClient([payload("music", 0.95, activity="музыка")])
+        paused = []
+        m, _, usage, _, blocks, _, _ = make_monitor(
+            tmp_path / name, client, fg=fg, media_fn=lambda: [_track()],
+            pause_media_fn=lambda info, p=paused: p.append(info) or True,
+            idle_fn=idle_fn, locked_fn=locked_fn,
+        )
+        m._tick()
+        assert client.calls == ["classify"], name
+        assert len(blocks) == 1 and blocks[0]["background_media"] is True, name
+        assert paused and blocks[0]["decision"]["reason_code"] == "no_allowance", name
+
+
+def test_paused_media_resume_does_not_backcharge_paused_time_and_dedupes_foreground(tmp_path):
+    # Paused playback: the provider returns nothing, so the paused interval is not charged.
+    client = FakeClient([payload("music", 0.95, activity="музыка")])
+    fg = {"win": None}
+    playing = {"on": True}
+    m, _, usage, _, blocks, clock, _ = make_monitor(
+        tmp_path / "pause", client, fg=fg, policy=_pol_with_music(daily=60),
+        media_fn=lambda: [_track()] if playing["on"] else [],
+    )
+    t0 = clock.t
+    m._tick()
+    clock.t = t0 + 0.7
+    m._tick()
+    used1 = usage.seconds_between(("music",), t0 - 10, t0 + 100)
+    assert 0.6 <= used1 <= 0.8, used1
+    playing["on"] = False
+    clock.t = t0 + 3.0
+    m._tick()  # media paused: active list empty
+    clock.t = t0 + 33.0
+    m._tick()
+    assert usage.seconds_between(("music",), t0 - 10, t0 + 100) == used1
+    # Resume: the first tick after pause starts a fresh media timestamp (no 30s back-charge).
+    playing["on"] = True
+    clock.t = t0 + 33.7
+    m._tick()
+    assert usage.seconds_between(("music",), t0 - 10, t0 + 100) == used1
+    clock.t = t0 + 34.4
+    m._tick()
+    used2 = usage.seconds_between(("music",), t0 - 10, t0 + 100)
+    assert 0.6 <= used2 - used1 <= 0.8, used2 - used1
+    assert blocks == []
+
+    # Foreground and background media of the same category share one timeline (no double count).
+    fg2 = {"win": WindowInfo(hwnd=1, pid=4242, process="firefox.exe", title="YouTube — видео")}
+    p = default_policy([])
+    p["allowances"]["music"] = {"daily_minutes": 60, "weekly_minutes": None, "session_minutes": None, "max_days_per_week": None, "rest_days_between": None, "allowed_days": None, "window": None, "note": ""}
+    p["allowances"]["entertainment"] = dict(p["allowances"]["music"])
+    store = StateStore(tmp_path / "dedupe2")
+    store.save_setup(default_config(), p, {"mode": "strict", "enabled": True}, "sk-test")
+    from strictor.core.monitor import Monitor
+    from PIL import Image
+    usage3 = UsageStore(tmp_path / "dedupe2" / "history.db")
+    blocks3 = []
+    clock3 = Clock(ts(2026, 12, 14, 20, 0))
+    fake3 = FakeClient([payload("entertainment", 0.95), payload("entertainment", 0.95)])
+    m3 = Monitor(
+        store, usage3, fake3, lambda req: blocks3.append(req),
+        process_metrics=lambda pid, proc: (10.0, 500.0),
+        screenshot_fn=lambda hwnd: Image.new("RGB", (64, 36), "white"),
+        foreground_fn=lambda: fg2["win"], idle_fn=lambda: 0.0, locked_fn=lambda: False, clock=clock3,
+        media_fn=lambda: [_track(title="Видео", artist="", process="firefox.exe", pid=4242)],
+        classify_media_fn=lambda media, policy, now: __import__("strictor.core.classifier", fromlist=["Verdict"]).Verdict(
+            "entertainment", "видео", 0.95, "видео", ts=now,
+        ),
+    )
+    t0 = clock3.t
+    m3._tick()
+    clock3.t = t0 + 0.7
+    m3._tick()
+    clock3.t = t0 + 1.4
+    m3._tick()
+    used = usage3.seconds_between(("entertainment",), t0 - 10, t0 + 100)
+    assert 1.0 <= used <= 1.6, used
+    assert blocks3 == []

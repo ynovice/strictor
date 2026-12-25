@@ -22,12 +22,20 @@ from .config import (
     normalize_config_value,
     set_cfg,
 )
+from .categories import (
+    CATEGORY_ID_RE,
+    CATEGORY_KINDS,
+    MAX_CATEGORIES,
+    MAX_CATEGORY_NAME,
+    category_ids,
+    category_label,
+    is_fixed_category,
+    is_leisure,
+    leisure_category_ids,
+    next_custom_category_id,
+    resolve_category,
+)
 from .constants import (
-    ALLOWANCE_CATEGORIES,
-    CATEGORIES,
-    COOLDOWN_KEYS,
-    DENY_CATEGORIES,
-    LEISURE_CATEGORIES,
     PHYSICAL_DAILY_MAX,
     PHYSICAL_SESSION_MAX,
     PHYSICAL_WEEKLY_MAX,
@@ -200,7 +208,7 @@ def classify_allowance_diff(old: dict[str, Any], new: dict[str, Any]) -> tuple[s
 def _classify_config_effect(work_config: dict[str, Any], key: str, old: Any, new: Any) -> tuple[str, float, str, dict[str, Any]]:
     spec = CONFIG_SCHEMA[key]
     direction = spec["direction"]
-    cfg_relax = float(work_config["cooldowns"]["config_relax_hours"])
+    cfg_relax = float(work_config["cooldowns"]["hours"])
     params: dict[str, Any] = {"key": key, "old": copy.deepcopy(old), "new": copy.deepcopy(new)}
     if old == new:
         return "noop", 0.0, "config_unchanged", params
@@ -268,14 +276,13 @@ def validate_ops(
     wp = copy.deepcopy(policy)
     wr = copy.deepcopy(runtime)
 
-    def relax_hours() -> float:
-        return float(wc["cooldowns"]["relax_hours"])
+    def cooldown_hours() -> float:
+        return float(wc["cooldowns"]["hours"])
 
-    def schedule_hours() -> float:
-        return float(wc["cooldowns"]["schedule_hours"])
-
-    def strict_exit_hours() -> float:
-        return float(wc["cooldowns"]["strict_exit_hours"])
+    def cat_params(cat: str, **extra: Any) -> dict[str, Any]:
+        params: dict[str, Any] = {"category": cat, "category_name": category_label(wp, cat)}
+        params.update(extra)
+        return params
 
     for idx, op in enumerate(ops):
         if not isinstance(op, dict):
@@ -285,7 +292,7 @@ def validate_ops(
         try:
             if kind_op == "set_allowance":
                 cat = op.get("category")
-                if cat not in ALLOWANCE_CATEGORIES:
+                if cat not in leisure_category_ids(wp):
                     raise _OpAbort("invalid_allowance_category")
                 daily = op.get("daily_minutes")
                 if not _is_int(daily) or not 0 <= daily <= PHYSICAL_DAILY_MAX:
@@ -300,10 +307,10 @@ def validate_ops(
                 if daily == 0:
                     cleaned.append({"op": "set_allowance", "category": cat, "daily_minutes": 0, "note": note})
                     if old is None:
-                        effects.append(Effect(idx, kind_op, "noop", "allowance_absent_noop", {"category": cat}))
+                        effects.append(Effect(idx, kind_op, "noop", "allowance_absent_noop", cat_params(cat)))
                     else:
                         wp["allowances"][cat] = None
-                        effects.append(Effect(idx, kind_op, "tighten", "allowance_revoked", {"category": cat}))
+                        effects.append(Effect(idx, kind_op, "tighten", "allowance_revoked", cat_params(cat)))
                     continue
 
                 weekly = op.get("weekly_minutes")
@@ -359,36 +366,36 @@ def validate_ops(
                 wp["allowances"][cat] = new_a
                 if old is None:
                     effects.append(
-                        Effect(idx, kind_op, "relax", "allowance_granted", {"category": cat, "allowance": new_a}, relax_hours())
+                        Effect(idx, kind_op, "relax", "allowance_granted", cat_params(cat, allowance=new_a), cooldown_hours())
                     )
                 else:
                     kind, _stricter, looser = classify_allowance_diff(old, new_a)
                     if kind == "noop":
-                        effects.append(Effect(idx, kind_op, "noop", "allowance_unchanged", {"category": cat}))
+                        effects.append(Effect(idx, kind_op, "noop", "allowance_unchanged", cat_params(cat)))
                     elif kind == "tighten":
-                        effects.append(Effect(idx, kind_op, "tighten", "allowance_tightened", {"category": cat, "allowance": new_a}))
+                        effects.append(Effect(idx, kind_op, "tighten", "allowance_tightened", cat_params(cat, allowance=new_a)))
                     else:
                         effects.append(
                             Effect(
                                 idx, kind_op, "relax", "allowance_relaxed",
-                                {"category": cat, "allowance": new_a, "looser": looser}, relax_hours(),
+                                cat_params(cat, allowance=new_a, looser=looser), cooldown_hours(),
                             )
                         )
 
             elif kind_op == "remove_allowance":
                 cat = op.get("category")
-                if cat not in ALLOWANCE_CATEGORIES:
+                if cat not in leisure_category_ids(wp):
                     raise _OpAbort("invalid_allowance_category")
                 cleaned.append({"op": "remove_allowance", "category": cat})
                 if wp["allowances"].get(cat) is None:
-                    effects.append(Effect(idx, kind_op, "noop", "allowance_absent_noop", {"category": cat}))
+                    effects.append(Effect(idx, kind_op, "noop", "allowance_absent_noop", cat_params(cat)))
                 else:
                     wp["allowances"][cat] = None
-                    effects.append(Effect(idx, kind_op, "tighten", "allowance_revoked", {"category": cat}))
+                    effects.append(Effect(idx, kind_op, "tighten", "allowance_revoked", cat_params(cat)))
 
             elif kind_op == "add_deny":
                 cat = op.get("category")
-                if cat not in DENY_CATEGORIES:
+                if cat not in set(leisure_category_ids(wp)) | {"any_leisure"}:
                     raise _OpAbort("invalid_deny_category")
                 days = op.get("days")
                 if days is not None:
@@ -432,7 +439,70 @@ def validate_ops(
                     raise _OpAbort("deny_rule_not_found", id=rid)
                 wp["deny_rules"] = [r for r in wp["deny_rules"] if r["id"] != rid]
                 cleaned.append({"op": "remove_deny", "id": rid})
-                effects.append(Effect(idx, kind_op, "relax", "deny_removed", {"id": rid, "text": match["text"]}, relax_hours()))
+                effects.append(Effect(idx, kind_op, "relax", "deny_removed", {"id": rid, "text": match["text"]}, cooldown_hours()))
+
+            elif kind_op == "add_category":
+                raw_name = op.get("name")
+                if not isinstance(raw_name, str):
+                    raise _OpAbort("invalid_category_name")
+                name = re.sub(r"\s+", " ", raw_name).strip()
+                if not name or len(name) > MAX_CATEGORY_NAME or any(ord(ch) < 32 for ch in name):
+                    raise _OpAbort("invalid_category_name", max=MAX_CATEGORY_NAME)
+                kind = op.get("kind", "leisure")
+                if kind not in CATEGORY_KINDS:
+                    raise _OpAbort("invalid_category_kind")
+                if len(wp["categories"]) >= MAX_CATEGORIES:
+                    raise _OpAbort("too_many_categories", max=MAX_CATEGORIES)
+                if any(str(c.get("name", "")).casefold() == name.casefold() for c in wp["categories"]):
+                    raise _OpAbort("category_exists", name=name)
+                cid = op.get("id")
+                if cid is not None:
+                    if not isinstance(cid, str) or not CATEGORY_ID_RE.fullmatch(cid):
+                        raise _OpAbort("invalid_category_id", id=cid)
+                    if any(c.get("id") == cid for c in wp["categories"]):
+                        raise _OpAbort("category_exists", id=cid)
+                else:
+                    cid = next_custom_category_id(wp["categories"])
+                new_cat = {"id": cid, "name": name, "kind": kind}
+                wp["categories"].append(new_cat)
+                if kind == "leisure":
+                    wp["allowances"].setdefault(cid, None)
+                cleaned.append({"op": "add_category", "id": cid, "name": name, "kind": kind})
+                params = {"id": cid, "name": name, "kind": kind}
+                if kind == "allowed":
+                    effects.append(
+                        Effect(idx, kind_op, "relax", "category_added_allowed", params, cooldown_hours())
+                    )
+                else:
+                    effects.append(Effect(idx, kind_op, "tighten", "category_added_leisure", params))
+
+            elif kind_op == "remove_category":
+                raw = op.get("id")
+                if raw is None:
+                    raw = op.get("category")
+                if raw is None:
+                    raw = op.get("name")
+                match = resolve_category(wp, raw)
+                if match is None:
+                    raise _OpAbort("category_not_found", id=raw)
+                cid = str(match["id"])
+                name = str(match.get("name") or cid)
+                kind = str(match.get("kind") or "allowed")
+                if is_fixed_category(match):
+                    raise _OpAbort("category_protected", id=cid)
+                wp["categories"] = [c for c in wp["categories"] if c.get("id") != cid]
+                wp["allowances"].pop(cid, None)
+                removed_rules = [r["id"] for r in wp["deny_rules"] if r.get("category") == cid]
+                if removed_rules:
+                    wp["deny_rules"] = [r for r in wp["deny_rules"] if r.get("category") != cid]
+                cleaned.append({"op": "remove_category", "id": cid})
+                params = {"id": cid, "name": name, "kind": kind, "removed_deny_rules": removed_rules}
+                if kind == "leisure":
+                    effects.append(
+                        Effect(idx, kind_op, "relax", "category_removed_leisure", params, cooldown_hours())
+                    )
+                else:
+                    effects.append(Effect(idx, kind_op, "tighten", "category_removed_allowed", params))
 
             elif kind_op == "set_protected_hours":
                 try:
@@ -450,7 +520,7 @@ def validate_ops(
                 else:
                     wp["protected_hours"] = new_sched
                     effects.append(
-                        Effect(idx, kind_op, "relax", "protected_hours_relaxed", {}, schedule_hours())
+                        Effect(idx, kind_op, "relax", "protected_hours_relaxed", {}, cooldown_hours())
                     )
 
             elif kind_op == "set_config":
@@ -464,6 +534,8 @@ def validate_ops(
                     new_val = normalize_config_value(key, op.get("value"))
                 except ConfigError as exc:
                     raise _OpAbort("invalid_config_value", key=key, issues=[i.to_dict() for i in exc.issues]) from exc
+                if key == "monitor.trusted_processes":
+                    new_val = sorted(new_val)
                 old_val = copy.deepcopy(get_cfg(wc, key))
                 cleaned.append({"op": "set_config", "key": key, "value": new_val})
                 kind, cd, code, params = _classify_config_effect(wc, key, old_val, new_val)
@@ -487,7 +559,7 @@ def validate_ops(
                     if cur == "demo":
                         effects.append(Effect(idx, kind_op, "noop", "mode_unchanged", {"mode": "demo"}))
                     else:
-                        cd = strict_exit_hours()
+                        cd = cooldown_hours()
                         wr["mode"] = "demo"
                         effects.append(Effect(idx, kind_op, "relax", "mode_relaxed", {"mode": "demo"}, cd))
 
@@ -496,7 +568,7 @@ def validate_ops(
                 if not wr.get("enabled", True):
                     effects.append(Effect(idx, kind_op, "noop", "control_off_noop"))
                 else:
-                    cd = strict_exit_hours()
+                    cd = cooldown_hours()
                     was_mode = wr["mode"]
                     wr["mode"] = "demo"
                     wr["enabled"] = False
@@ -686,7 +758,7 @@ def evaluate_decision(
         cat = getattr(verdict, "category", "neutral")
         deny_id = getattr(verdict, "deny_rule_id", None)
         confidence = getattr(verdict, "confidence", 1.0)
-    if cat not in CATEGORIES:
+    if cat not in set(category_ids(policy)):
         cat = "neutral"
 
     # 1. Explicit content-matched deny rule.
@@ -695,7 +767,7 @@ def evaluate_decision(
         if rule and deny_rule_active(rule, now_ts):
             return Decision(False, "deny_rule", cat, rule_id=rule["id"], params=_deny_params(rule))
 
-    if cat not in LEISURE_CATEGORIES:
+    if not is_leisure(policy, cat):
         return Decision(True, "allowed_non_leisure", cat)
 
     if confidence is not None and float(confidence) < 0.6:
@@ -787,7 +859,7 @@ def quota_snapshot(config: dict[str, Any], policy: dict[str, Any], usage: Any, n
     tomorrow_start = (local_dt(today_start) + timedelta(days=1)).timestamp()
     week_start = week_start_ts(now_ts)
     out: dict[str, Any] = {"categories": {}, "protected_now": is_protected_now(policy, now_ts)}
-    for cat in ALLOWANCE_CATEGORIES:
+    for cat in leisure_category_ids(policy):
         a = policy.get("allowances", {}).get(cat)
         last_date = usage.last_date_before(cat, local_dt(now_ts).date())
         out["categories"][cat] = {

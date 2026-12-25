@@ -9,6 +9,7 @@ venv/
 build/
 dist/
 *.spec
+!strictor.spec
 
 # Local data, keys, configs (never commit!)
 data/
@@ -27,3 +28,14 @@ cache.json
 history.db
 history.db-*
 logs/
+
+# Android / Gradle
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/**/build/
+android/captures/
+*.iml
+.idea/
+.externalNativeBuild/
+.cxx/

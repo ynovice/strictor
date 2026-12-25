@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-CATEGORIES = ("work", "education", "gaming", "entertainment", "communication", "neutral")
-LEISURE_CATEGORIES = ("gaming", "entertainment")
-ALLOWANCE_CATEGORIES = ("gaming", "entertainment")
-DENY_CATEGORIES = ("gaming", "entertainment", "any_leisure")
+from .categories import DEFAULT_CATEGORY_IDS, DEFAULT_LEISURE_IDS
 
-COOLDOWN_KEYS = (
-    "cooldowns.relax_hours",
-    "cooldowns.schedule_hours",
-    "cooldowns.config_relax_hours",
-    "cooldowns.strict_exit_hours",
-)
+# Shipped default identifiers; runtime policy uses the user-editable list in
+# `policy["categories"]` (see categories.py). These tuples describe defaults.
+CATEGORIES = DEFAULT_CATEGORY_IDS
+LEISURE_CATEGORIES = DEFAULT_LEISURE_IDS
+ALLOWANCE_CATEGORIES = DEFAULT_LEISURE_IDS
+DENY_CATEGORIES = DEFAULT_LEISURE_IDS + ("any_leisure",)
+
+COOLDOWN_KEYS = ("cooldowns.hours",)
 
 PHYSICAL_DAILY_MAX = 1440
 PHYSICAL_WEEKLY_MAX = 10080

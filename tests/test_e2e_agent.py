@@ -6,8 +6,8 @@ import sys
 import time
 from pathlib import Path
 
-from strictor import cli
 from strictor.config import default_config
+from strictor.contract import APIError
 from strictor.client import CoreClient, ping
 from strictor.store import StateStore, default_policy, default_runtime
 
@@ -16,7 +16,7 @@ from mock_deepseek import MockDeepSeek
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def _free_port_pipe_ready(tmp_path, timeout=20.0):
+def _pipe_ready(tmp_path, timeout=20.0):
     deadline = time.time() + timeout
     while time.time() < deadline:
         if ping(tmp_path, timeout=0.5):
@@ -25,7 +25,7 @@ def _free_port_pipe_ready(tmp_path, timeout=20.0):
     return False
 
 
-def test_real_agent_process_with_mock_api(tmp_path, capsys, monkeypatch):
+def test_real_agent_process_with_mock_api(tmp_path):
     server = MockDeepSeek().start()
     env = dict(os.environ)
     env["NO_PROXY"] = "127.0.0.1,localhost"
@@ -39,80 +39,72 @@ def test_real_agent_process_with_mock_api(tmp_path, capsys, monkeypatch):
         store = StateStore(tmp_path)
         store.save_setup(cfg, default_policy([]), default_runtime(), "sk-mock-key")
         proc = subprocess.Popen(
-            [sys.executable, "-m", "strictor", "--data-dir", str(tmp_path), "_agent"],
+            [sys.executable, "-m", "strictor", "--agent", "--data-dir", str(tmp_path)],
             cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=0x08000000 | 0x00000008,  # CREATE_NO_WINDOW | DETACHED_PROCESS
         )
-        assert _free_port_pipe_ready(tmp_path), "agent did not start"
+        assert _pipe_ready(tmp_path), "agent did not start"
         # Let the monitor run at least one tick against the mock server.
         time.sleep(2.5)
         assert len(server.requests) >= 1
-        # CLI status via the real process
-        rc = cli.main(["--data-dir", str(tmp_path), "status"])
-        out = capsys.readouterr().out
-        assert rc == 0 and "State: on." in out and "Mode: demo." in out and "API balance:" in out and "Limits:" in out
-        assert "    | Games:\n        | Today: 0/0 min." in out
-        # CLI chat in demo mode: change applied immediately through HTTP mock + Guardian skipped
+        client = CoreClient(tmp_path)
+        st = client.status()
+        assert st.version and st.mode == "demo" and st.enabled is True
+        assert st.quotas["categories"]["gaming"]["daily_used_sec"] == 0
+        # Chat in demo mode: change applied immediately through HTTP mock + Guardian skipped
         server.chat_payload = {"reply": "Разрешаю игры.", "ops": [{"op": "set_allowance", "category": "gaming", "daily_minutes": 120, "rest_days_between": 1, "max_days_per_week": 4}], "summary": "Игры 2ч раз в два дня"}
         n_before = len(server.requests)
-        rc = cli.main(["--data-dir", str(tmp_path), "chat", "Разреши игры 2 часа раз в два дня"])
-        out = capsys.readouterr().out
-        assert rc == 0 and "Разрешаю игры." in out and "демо-режим" in out and "охлаждения 24 ч" in out
+        res = client.chat("Разреши игры 2 часа раз в два дня")
+        assert "Разрешаю игры." in res.reply and res.status_code == "applied_demo"
         new_reqs = [r for r in server.requests[n_before:] if not any(isinstance(m.get("content"), list) for m in r.get("messages", []))]
         assert len(new_reqs) == 1  # only chat AI; no Guardian in demo
         # rules reflect the change
-        rc = cli.main(["--data-dir", str(tmp_path), "rules"])
-        out = capsys.readouterr().out
-        assert rc == 0 and "Игры: 120 мин/день" in out and "дней отдыха между днями: 1" in out
+        rules = client.rules()
+        gaming = rules.policy["allowances"]["gaming"]
+        assert gaming["daily_minutes"] == 120 and gaming["rest_days_between"] == 1 and gaming["max_days_per_week"] == 4
         # stats show token accounting from the mock
-        rc = cli.main(["--data-dir", str(tmp_path), "stats", "--today"])
-        out = capsys.readouterr().out
-        assert rc == 0 and "API: вызовов" in out and "≈ $" in out
-        # off (demo) -> immediate, agent remains alive, monitor stopped; on -> demo rules preserved
-        rc = cli.main(["--data-dir", str(tmp_path), "off"])
-        out = capsys.readouterr().out
-        assert rc == 0 and "Контроль выключен" in out
+        stats = client.stats("today")
+        assert stats.period == "today" and int((stats.api or {}).get("calls") or 0) >= 1
+        # off (demo) -> immediate, agent remains alive, monitor stopped; on -> rules preserved
+        r = client.control_off()
+        assert r.outcome == "applied"
         time.sleep(0.8)
-        st = store.load() and store.get_state()
-        assert st.runtime["enabled"] is False
-        rc = cli.main(["--data-dir", str(tmp_path), "on"])
-        out = capsys.readouterr().out
-        assert rc == 0 and "демо-режиме" in out
-        # switch to strict via CLI (needs a chat-style op? CLI has no direct strict for tests via mode)
+        assert store.load() and store.get_state().runtime["enabled"] is False
+        r = client.control_on()
+        assert r.outcome == "applied"
+        assert store.load() and store.get_state().runtime["enabled"] is True
+        # switch to strict via chat
         server.chat_payload = {"reply": "Строгий режим включён.", "ops": [{"op": "set_mode", "mode": "strict"}], "summary": "строгий"}
-        rc = cli.main(["--data-dir", str(tmp_path), "chat", "включи строгий режим"])
-        out = capsys.readouterr().out
-        assert rc == 0 and "Применено сразу" in out
+        res = client.chat("включи строгий режим")
+        assert res.status_code in ("applied", "applied_demo") and client.status().mode == "strict"
         # strict relaxation via chat -> Guardian called -> pending with 24h
         server.chat_payload = {"reply": "Предлагаю 1 час развлечений.", "ops": [{"op": "set_allowance", "category": "entertainment", "daily_minutes": 60}], "summary": "Развлечения 60 мин"}
         server.guardian_payload = {"approve": True, "reason": "умеренно"}
         n_before = len(server.requests)
-        rc = cli.main(["--data-dir", str(tmp_path), "chat", "разреши час развлечений"])
-        out = capsys.readouterr().out
-        assert rc == 0 and "отложено" in out and "охлаждение 24 ч" in out
+        res = client.chat("разреши час развлечений")
+        assert res.status_code == "pending_created" and res.status_kind == "pending"
         new_reqs = [r for r in server.requests[n_before:] if not any(isinstance(m.get("content"), list) for m in r.get("messages", []))]
         assert len(new_reqs) == 2  # policy AI + Guardian (background screen classifications are image requests)
-        rc = cli.main(["--data-dir", str(tmp_path), "pending"])
-        out = capsys.readouterr().out
-        assert rc == 0 and "Отложенное изменение" in out and "Развлечения 60 мин" in out
-        rc = cli.main(["--data-dir", str(tmp_path), "confirm"])
-        out = capsys.readouterr().out
-        assert rc == 1 and "Пауза ещё не закончилась" in out
-        rc = cli.main(["--data-dir", str(tmp_path), "cancel"])
-        out = capsys.readouterr().out
-        assert rc == 0 and "отменено" in out
-        # strict off -> pending 48h; control still strict
-        rc = cli.main(["--data-dir", str(tmp_path), "off"])
-        out = capsys.readouterr().out
-        assert rc == 0 and "Выключение в строгом режиме требует охлаждения" in out and "48 ч" in out
-        assert store.load() and store.get_state().runtime["mode"] == "strict"
-        # config show / doctor should not crash
-        rc = cli.main(["--data-dir", str(tmp_path), "config", "show"])
-        out = capsys.readouterr().out
-        assert rc == 0 and "[cooldowns]" in out and "[monitor]" in out
-        rc = cli.main(["--data-dir", str(tmp_path), "doctor"])
-        out = capsys.readouterr().out
-        assert "STRICTOR · v" in out and "Background agent is responding." in out
+        pv = client.pending()
+        assert pv.pending is not None and pv.pending["summary"] == "Развлечения 60 мин"
+        assert pv.can_confirm is False and pv.remaining_seconds > 0
+        try:
+            client.confirm_pending()
+            raise AssertionError("expected cooldown_active")
+        except APIError as exc:
+            assert exc.code in ("cooldown_active", "pending_cooldown", "no_pending")
+        r = client.cancel_pending()
+        assert r.outcome == "cancelled" and client.pending().pending is None
+        # strict off -> pending 24h (unified cooldown); control still strict
+        r = client.control_off()
+        assert r.outcome == "pending" and r.pending is not None
+        st2 = client.status()
+        assert st2.mode == "strict" and st2.enabled is True and st2.pending is not None
+        r = client.cancel_pending()
+        assert r.outcome == "cancelled"
+        # config text is served by the agent
+        txt = client.get_config_text().text
+        assert "[cooldowns]" in txt and "[monitor]" in txt
     finally:
         try:
             CoreClient(tmp_path).shutdown(timeout=3.0)

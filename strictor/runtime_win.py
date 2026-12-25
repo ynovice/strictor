@@ -47,6 +47,7 @@ class WindowInfo:
     pid: int
     process: str
     title: str
+    class_name: str = ""
 
 
 def set_dpi_awareness() -> None:
@@ -82,6 +83,8 @@ def _configure() -> None:
     user32.GetWindowTextLengthW.restype = ctypes.c_int
     user32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
     user32.GetWindowTextW.restype = ctypes.c_int
+    user32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+    user32.GetClassNameW.restype = ctypes.c_int
     user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
     user32.GetWindowThreadProcessId.restype = wt.DWORD
     user32.IsWindow.argtypes = [wt.HWND]
@@ -107,6 +110,10 @@ def _configure() -> None:
     user32.SetForegroundWindow.restype = wt.BOOL
     user32.keybd_event.argtypes = [wt.BYTE, wt.BYTE, wt.DWORD, ctypes.c_size_t]
     user32.keybd_event.restype = None
+    user32.EnumWindows.argtypes = [ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM), wt.LPARAM]
+    user32.EnumWindows.restype = wt.BOOL
+    user32.IsWindowVisible.argtypes = [wt.HWND]
+    user32.IsWindowVisible.restype = wt.BOOL
 
 
 _configure()
@@ -139,12 +146,59 @@ def get_foreground_window() -> WindowInfo | None:
     buf = ctypes.create_unicode_buffer(max(length + 2, 256))
     user32.GetWindowTextW(hwnd, buf, len(buf))
     title = buf.value.strip()
+    cls_buf = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(hwnd, cls_buf, len(cls_buf))
+    class_name = cls_buf.value.strip()
     pid = wt.DWORD(0)
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     if not pid.value:
         return None
     proc = process_name(pid.value)
-    return WindowInfo(hwnd=int(hwnd), pid=int(pid.value), process=proc, title=title)
+    return WindowInfo(hwnd=int(hwnd), pid=int(pid.value), process=proc, title=title, class_name=class_name)
+
+
+def find_window_for_pid(pid: int) -> WindowInfo | None:
+    """Find the main visible top-level window belonging to a process."""
+    if not IS_WINDOWS or not pid:
+        return None
+    try:
+        found: list[tuple[int, str, str]] = []
+        proc = ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+
+        def _cb(hwnd: int, _lparam: int) -> bool:
+            try:
+                if not user32.IsWindowVisible(hwnd):
+                    return True
+                wpid = wt.DWORD(0)
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
+                if int(wpid.value) != int(pid):
+                    return True
+                length = user32.GetWindowTextLengthW(hwnd)
+                title = ""
+                if length > 0:
+                    buf = ctypes.create_unicode_buffer(max(length + 2, 256))
+                    user32.GetWindowTextW(hwnd, buf, len(buf))
+                    title = buf.value.strip()
+                cls_buf = ctypes.create_unicode_buffer(256)
+                user32.GetClassNameW(hwnd, cls_buf, len(cls_buf))
+                found.append((int(hwnd), title, cls_buf.value.strip()))
+            except Exception:  # noqa: BLE001
+                pass
+            return True
+
+        user32.EnumWindows(proc(_cb), 0)
+        if not found:
+            return None
+        # Prefer a titled, non-minimized window; fall back to any titled/visible one.
+        def score(item: tuple[int, str, str]) -> tuple[int, int, int]:
+            hwnd, title, _cls = item
+            iconic = 1 if user32.IsIconic(hwnd) else 0
+            return (0 if title else 1, iconic, -len(title))
+        found.sort(key=score)
+        hwnd, title, cls_name = found[0]
+        return WindowInfo(hwnd=hwnd, pid=int(pid), process=process_name(int(pid)), title=title, class_name=cls_name)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 _UNREAD_RE = re.compile(r"^\(\d+\)\s+")

@@ -18,11 +18,14 @@ def default_protected_hours() -> list[dict[str, Any]]:
 
 
 def default_policy(protected_hours: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    from .categories import default_allowances, default_categories
+
     return {
         "version": 1,
         "updated_at": "",
         "protected_hours": copy.deepcopy(protected_hours if protected_hours is not None else default_protected_hours()),
-        "allowances": {"gaming": None, "entertainment": None},
+        "categories": default_categories(),
+        "allowances": default_allowances(),
         "deny_rules": [],
         "history": [],
     }

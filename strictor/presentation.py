@@ -12,19 +12,25 @@ import sys
 import time
 from typing import Any
 
+from .core.categories import (
+    category_label as policy_category_label,
+    leisure_categories,
+    policy_categories,
+)
 from .contract import APIError, ChatResultView, KeyCheckResult, MonitorStatus, RulesView, StatsView, StatusView
 
 CATEGORY_LABELS = {
     "work": "Работа",
-    "education": "Обучение",
+    "education": "Образование",
     "gaming": "Игры",
     "entertainment": "Развлечения",
+    "music": "Музыка",
     "communication": "Общение",
-    "neutral": "Нейтрально",
+    "neutral": "Нейтральное",
     "offline": "Нет связи с ИИ",
 }
 WEEKDAYS_SHORT = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
-LEISURE_CATEGORIES = ("gaming", "entertainment")
+LEISURE_CATEGORIES = ("gaming", "entertainment", "music")
 
 CONFIG_LABELS = {
     "api.base_url": "Адрес DeepSeek API",
@@ -35,34 +41,31 @@ CONFIG_LABELS = {
     "api.chat_max_tokens": "Лимит токенов чата",
     "api.guardian_max_tokens": "Лимит токенов Стража",
     "api.chat_history_messages": "Сообщений истории в контексте чата",
-    "vision.screenshot_max_width": "Ширина скриншота, px",
-    "vision.screenshot_jpeg_quality": "JPEG-качество скриншота",
-    "monitor.poll_interval_seconds": "Интервал опроса активного окна, с",
+    "vision.screenshot_max_width": "Ширина изображения для проверки, px",
+    "vision.screenshot_jpeg_quality": "Качество изображения для проверки, %",
+    "monitor.poll_interval_seconds": "Интервал проверки, с",
     "monitor.idle_threshold_seconds": "Порог простоя, с",
-    "monitor.min_cpu_percent": "Минимальная загрузка CPU процесса, %",
-    "monitor.min_rss_mb": "Минимальный объём RAM процесса, МБ",
+    "monitor.min_cpu_percent": "Порог активности: загрузка процессора, %",
+    "monitor.min_rss_mb": "Порог активности: память процесса, МБ",
     "monitor.session_gap_seconds": "Пауза, разрывающая сессию, с",
-    "monitor.cache_ttl_gaming_seconds": "TTL кэша: игры, с",
-    "monitor.cache_ttl_entertainment_seconds": "TTL кэша: развлечения, с",
-    "monitor.cache_ttl_browser_seconds": "TTL кэша: браузеры, с",
-    "monitor.cache_ttl_work_seconds": "TTL кэша: работа и обучение, с",
-    "monitor.cache_ttl_neutral_seconds": "TTL кэша: нейтрально, с",
-    "monitor.cache_ttl_trusted_seconds": "TTL кэша: доверенные процессы, с",
-    "monitor.trusted_processes": "Доверенные рабочие процессы",
+    "monitor.cache_ttl_gaming_seconds": "Повторная проверка: игры, с",
+    "monitor.cache_ttl_entertainment_seconds": "Повторная проверка: развлечения, с",
+    "monitor.cache_ttl_browser_seconds": "Повторная проверка: браузеры, с",
+    "monitor.cache_ttl_work_seconds": "Повторная проверка: работа и обучение, с",
+    "monitor.cache_ttl_neutral_seconds": "Повторная проверка: нейтрально, с",
+    "monitor.cache_ttl_trusted_seconds": "Повторная проверка: доверенные процессы, с",
+    "monitor.trusted_processes": "Доверенные процессы (работа и Windows)",
     "overlay.lock_seconds": "Блокировка кнопок оверлея, с",
     "overlay.terminate_by_default": "Завершать процесс по умолчанию",
     "overlay.recheck_delay_seconds": "Повторная проверка после сворачивания, с",
     "overlay.kill_timeout_seconds": "Таймаут завершения процесса, с",
-    "fail_closed.grace_seconds": "Льготный период при недоступности API, с",
-    "fail_closed.backoff_initial_seconds": "Начальная пауза повторов API, с",
-    "fail_closed.backoff_max_seconds": "Максимальная пауза повторов API, с",
+    "fail_closed.grace_seconds": "Ожидание при недоступности API, с",
+    "fail_closed.backoff_initial_seconds": "Повтор запроса к API: начальная пауза, с",
+    "fail_closed.backoff_max_seconds": "Повтор запроса к API: максимальная пауза, с",
     "confirmation.max_attempts": "Попыток ввода цитаты",
     "confirmation.quote_min_chars": "Минимальная длина цитаты",
     "confirmation.quote_max_chars": "Максимальная длина цитаты",
-    "cooldowns.relax_hours": "Охлаждение: ослабление правил, ч",
-    "cooldowns.schedule_hours": "Охлаждение: защищённые часы, ч",
-    "cooldowns.config_relax_hours": "Охлаждение: ослабление конфига, ч",
-    "cooldowns.strict_exit_hours": "Охлаждение: выход из строгого режима, ч",
+    "cooldowns.hours": "Охлаждение, ч",
     "updates.repo": "GitHub-репозиторий обновлений (owner/name)",
 }
 
@@ -87,8 +90,8 @@ _LOOSER_LABELS = {
 # --------------------------------------------------------------------------- basics
 
 
-def category_label(cat: str) -> str:
-    return CATEGORY_LABELS.get(cat, cat)
+def category_label(cat: str, label: str | None = None) -> str:
+    return label or CATEGORY_LABELS.get(cat, cat)
 
 
 def format_local_ts(ts: float) -> str:
@@ -139,8 +142,8 @@ def format_config_value(key: str, value: Any) -> str:
     return str(value)
 
 
-def describe_allowance(a: dict[str, Any], cat: str) -> str:
-    label = CATEGORY_LABELS[cat]
+def describe_allowance(a: dict[str, Any], cat: str, label: str | None = None) -> str:
+    label = label or CATEGORY_LABELS.get(cat, cat)
     parts = [f"{a['daily_minutes']} мин/день"]
     if a.get("weekly_minutes") is not None:
         parts.append(f"{a['weekly_minutes']} мин/7 дней")
@@ -368,24 +371,36 @@ def effect_kind_label(kind: str) -> str:
     return _EFFECT_KIND_LABELS.get(kind, kind)
 
 
-def effect_text(effect: dict[str, Any]) -> str:
+def effect_text(effect: dict[str, Any], category_labels: dict[str, str] | None = None) -> str:
     code = effect.get("code") or ""
     p = effect.get("params") or {}
     cat = str(p.get("category") or "")
-    label = CATEGORY_LABELS.get(cat, cat)
+    label = str(p.get("category_name") or (category_labels or {}).get(cat) or CATEGORY_LABELS.get(cat, cat))
     if code == "allowance_absent_noop":
         return f"{label}: и так не разрешены"
     if code == "allowance_revoked":
         return f"{label}: разрешение отозвано (полный запрет)"
     if code == "allowance_granted":
-        return f"{label}: разрешено ({describe_allowance(p['allowance'], cat)})"
+        return f"{label}: разрешено ({describe_allowance(p['allowance'], cat, label)})"
     if code == "allowance_unchanged":
         return f"{label}: правило не изменилось"
     if code == "allowance_tightened":
-        return f"{label}: ужесточено ({describe_allowance(p['allowance'], cat)})"
+        return f"{label}: ужесточено ({describe_allowance(p['allowance'], cat, label)})"
     if code == "allowance_relaxed":
         looser = ", ".join(_LOOSER_LABELS.get(x, x) for x in (p.get("looser") or [])) or "параметры"
-        return f"{label}: ослаблено ({looser}); новые условия: {describe_allowance(p['allowance'], cat)}"
+        return f"{label}: ослаблено ({looser}); новые условия: {describe_allowance(p['allowance'], cat, label)}"
+    if code == "category_added_allowed":
+        return f"добавлена категория «{p.get('name', '')}» — всегда разрешена"
+    if code == "category_added_leisure":
+        return f"добавлена категория «{p.get('name', '')}» — контролируемая"
+    if code == "category_removed_leisure":
+        tail = ""
+        removed_rules = p.get("removed_deny_rules") or []
+        if removed_rules:
+            tail = f"; удалены запреты: {', '.join(str(x) for x in removed_rules)}"
+        return f"удалена категория «{p.get('name', '')}» — контролируемая{tail}"
+    if code == "category_removed_allowed":
+        return f"удалена категория «{p.get('name', '')}» — всегда разрешена"
     if code == "deny_added":
         return f"добавлен запрет {p.get('id')}: «{p.get('text', '')}»"
     if code == "deny_removed":
@@ -422,12 +437,12 @@ def effect_text(effect: dict[str, Any]) -> str:
             return f"{prefix} — нейтрально"
         return prefix
     if code == "mode_unchanged":
-        return "уже строгий режим" if p.get("mode") == "strict" else "уже демо-режим"
+        return "уже строгий режим" if p.get("mode") == "strict" else "уже мягкий режим"
     if code == "mode_tightened":
         return "переход в строгий режим (сразу, без паузы)"
     if code == "mode_relaxed":
         return (
-            "возврат в демо-режим (охлаждение "
+            "возврат в мягкий режим (охлаждение "
             f"{format_cooldown_hours(float(effect.get('cooldown_hours', 0)))}, затем подтверждение цитатой)"
         )
     if code == "control_off_noop":
@@ -437,7 +452,7 @@ def effect_text(effect: dict[str, Any]) -> str:
         if p.get("was_mode") == "strict":
             return (
                 f"выключение контроля (охлаждение {cd}, затем подтверждение цитатой; "
-                "следующее включение — демо-режим с прежними правилами)"
+                "следующее включение — мягкий режим с прежними правилами)"
             )
         return f"выключение контроля (в строгом режиме ожидало бы охлаждения {cd} и подтверждения цитатой)"
     return code or "изменение"
@@ -447,16 +462,17 @@ def effects_with_changes(effects: list[dict[str, Any]] | None) -> list[dict[str,
     return [e for e in (effects or []) if e.get("kind") != "noop"]
 
 
-def effect_lines(effects: list[dict[str, Any]] | None, *, include_noop: bool = True) -> list[str]:
+def effect_lines(effects: list[dict[str, Any]] | None, *, include_noop: bool = True,
+                 category_labels: dict[str, str] | None = None) -> list[str]:
     out: list[str] = []
     for eff in effects or []:
         if not include_noop and eff.get("kind") == "noop":
             continue
-        out.append(effect_text(eff))
+        out.append(effect_text(eff, category_labels))
     return out
 
 
-def summary_from_effects(effects: Any) -> str:
+def summary_from_effects(effects: Any, category_labels: dict[str, str] | None = None) -> str:
     # Older signed pending files stored effects as a pre-rendered string.
     if isinstance(effects, str):
         return effects
@@ -465,7 +481,7 @@ def summary_from_effects(effects: Any) -> str:
     out = []
     for e in effects:
         if isinstance(e, dict) and e.get("kind") != "noop":
-            out.append(effect_text(e))
+            out.append(effect_text(e, category_labels))
     return "; ".join(out)
 
 
@@ -582,7 +598,7 @@ def issue_text(issue: dict[str, Any]) -> str:
     elif code == "op_not_object":
         body = "должна быть объектом."
     elif code == "invalid_allowance_category":
-        body = "category должен быть 'gaming' или 'entertainment'"
+        body = "category должен быть идентификатором контролируемой категории из списка категорий"
     elif code == "invalid_daily_minutes":
         body = f"daily_minutes должен быть целым {p.get('min', 0)}..{p.get('max', 1440)}"
     elif code == "invalid_note":
@@ -600,7 +616,21 @@ def issue_text(issue: dict[str, Any]) -> str:
     elif code == "invalid_window":
         body = "window: " + field_error_text(p.get("reason"))
     elif code == "invalid_deny_category":
-        body = "category должен быть 'gaming', 'entertainment' или 'any_leisure'"
+        body = "category должен быть идентификатором контролируемой категории или 'any_leisure'"
+    elif code == "invalid_category_name":
+        body = f"название категории должно быть непустой строкой до {p.get('max', 40)} символов"
+    elif code == "invalid_category_id":
+        body = f"некорректный идентификатор категории {p.get('id')!r}"
+    elif code == "invalid_category_kind":
+        body = "kind категории должен быть 'leisure' (контролируемая) или 'allowed' (всегда разрешена)"
+    elif code == "too_many_categories":
+        body = f"слишком много категорий (максимум {p.get('max', 30)})"
+    elif code == "category_exists":
+        body = f"категория {p.get('name') or p.get('id')!r} уже существует"
+    elif code == "category_not_found":
+        body = f"категория {p.get('id')!r} не найдена"
+    elif code == "category_protected":
+        body = "категорию «Нейтральное» удалить нельзя"
     elif code == "invalid_deny_days":
         body = "days: " + field_error_text(p.get("reason"))
     elif code == "invalid_deny_window":
@@ -640,20 +670,20 @@ def issue_text(issue: dict[str, Any]) -> str:
 # --------------------------------------------------------------------------- decisions & status
 
 
-def decision_reason(decision: dict[str, Any] | None) -> str:
+def decision_reason(decision: dict[str, Any] | None, category_name: str | None = None) -> str:
     decision = decision or {}
     code = decision.get("reason_code") or ""
     p = decision.get("params") or {}
     cat = str(decision.get("category") or "")
-    label = category_label(cat)
+    label = category_label(cat, category_name)
     if code == "deny_rule":
         return f"Запрещено правилом: «{p.get('rule_text') or p.get('rule_id') or ''}»."
     if code == "allowed_non_leisure":
-        return f"{label} — не прокрастинация."
+        return label
     if code == "low_confidence":
         return "Недостаточно уверенности, чтобы блокировать."
     if code == "protected_hours":
-        return "Сейчас защищённые часы: время работы. Развлечения и игры запрещены."
+        return "Сейчас защищённые часы: контролируемые категории запрещены."
     if code == "no_allowance":
         return f"{label} сейчас запрещены: для них нет разрешающего правила."
     if code == "day_not_allowed":
@@ -682,14 +712,15 @@ def decision_reason(decision: dict[str, Any] | None) -> str:
     if code == "offline_lock":
         return (
             f"DeepSeek API недоступен {p.get('outage_minutes', 0)} мин. Без проверки экрана контроль невозможен — "
-            "восстановите подключение к интернету или проверьте ключ (strictor key check)."
+            "восстановите подключение к интернету или проверьте ключ."
         )
     if code == "own_ui":
         return "Собственный интерфейс не классифицируется."
     return ""
 
 
-_STATUS_LIMIT_LABELS = (("gaming", "Games"), ("entertainment", "Entertainment"))
+_STATUS_LIMIT_LABELS = (("gaming", "Games"), ("entertainment", "Entertainment"), ("music", "Music"))
+_STATUS_LIMIT_LABEL_MAP = dict(_STATUS_LIMIT_LABELS)
 _VERDICT_LABELS = {"allow": "permitted", "block": "prohibited", "skipped": "skipped"}
 
 # Figma palette for the CLI output templates (project "Strictor CLI").
@@ -852,8 +883,12 @@ def compact_status_text(
         [("Limits:", None)],
     ]
     cats = view.quotas.get("categories") or {}
-    for cat, label in _STATUS_LIMIT_LABELS:
+    policy = view.policy if isinstance(getattr(view, "policy", None), dict) else {}
+    active_leisure = [str(c.get("id")) for c in leisure_categories(policy)] if policy.get("categories") else list(cats.keys())
+    order = [cat for cat in active_leisure if cat in cats] or list(cats.keys()) or [c for c, _ in _STATUS_LIMIT_LABELS]
+    for cat in order:
         c = cats.get(cat) or {}
+        label = _STATUS_LIMIT_LABEL_MAP.get(cat) or policy_category_label(policy, cat, CATEGORY_LABELS.get(cat, cat))
         used = int(float(c.get("daily_used_sec") or 0) // 60)
         limit = int(float(c.get("daily_limit_sec") or 0) // 60)
         usage_fg = FIGMA_RED if used >= limit else FIGMA_GREEN
@@ -898,7 +933,7 @@ def last_decision_text(view: StatusView, color: bool = False) -> str | None:
 
 def mode_text(view: StatusView, color: bool = False) -> str:
     """`strictor mode` (no arguments): current mode/control state and pending change."""
-    mode_value = "строгий" if view.mode == "strict" else "демо"
+    mode_value = "строгий" if view.mode == "strict" else "мягкий"
     control_value = "включён" if view.enabled else "выключен"
     lines: list[list[_StyledPart]] = [[
         ("Режим: ", None),
@@ -912,19 +947,27 @@ def mode_text(view: StatusView, color: bool = False) -> str:
 
 def rules_text(view: RulesView, color: bool = False) -> str:
     p = view.policy
-    mode_value = "строгий" if view.mode == "strict" else "демо"
+    mode_value = "строгий" if view.mode == "strict" else "мягкий"
     lines: list[list[_StyledPart]] = [
         [("Режим: ", None), (mode_value, FIGMA_GREEN if view.mode == "strict" else FIGMA_AMBER)],
         [(f"Защищённые часы: {format_schedule(p['protected_hours'])}", None)],
-        [("Разрешения:", None)],
+        [("Категории:", None)],
     ]
-    for cat in LEISURE_CATEGORIES:
-        a = p["allowances"].get(cat)
+    for c in policy_categories(p):
+        cid = str(c.get("id"))
+        kind = "контролируемая" if c.get("kind") == "leisure" else "всегда разрешена"
+        tail = " · не удаляется" if cid == "neutral" else ""
+        lines.append([(f"  - {c.get('name', cid)} ({cid}) — {kind}{tail}", None)])
+    lines.append([("Разрешения:", None)])
+    for c in leisure_categories(p):
+        cat = str(c.get("id"))
+        label = str(c.get("name") or CATEGORY_LABELS.get(cat, cat))
+        a = p.get("allowances", {}).get(cat)
         if a is None:
-            lines.append([(f"  - {CATEGORY_LABELS[cat]}: ", None), ("не разрешены (полный запрет)", FIGMA_RED)])
+            lines.append([(f"  - {label}: ", None), ("не разрешены (полный запрет)", FIGMA_RED)])
         else:
-            desc = describe_allowance(a, cat)
-            prefix = f"{CATEGORY_LABELS[cat]}: "
+            desc = describe_allowance(a, cat, label)
+            prefix = f"{label}: "
             rest = desc[len(prefix):] if desc.startswith(prefix) else desc
             lines.append([(f"  - {prefix}", None), (rest, FIGMA_GREEN)])
     rules = p.get("deny_rules", [])
@@ -933,9 +976,7 @@ def rules_text(view: RulesView, color: bool = False) -> str:
     else:
         lines.append([("Правила запрета: нет", None)])
     cd = view.cooldowns
-    lines.append([(
-        "Охлаждения: правила {relax_hours} ч · защищённые часы {schedule_hours} ч · конфиг {config_relax_hours} ч · "
-        "выход из строгого режима {strict_exit_hours} ч".format(**cd), None)])
+    lines.append([(f"Охлаждение: {cd.get('hours', 24)} ч", None)])
     lines.append([])
     head = _render_styled_lines(lines, base_fg=FIGMA_TEXT, bg=FIGMA_BG, color=color)
     return head + "\n" + render_pending(view.pending, view.now_ts, color=color)
@@ -944,9 +985,10 @@ def rules_text(view: RulesView, color: bool = False) -> str:
 def stats_text(view: StatsView, color: bool = False) -> str:
     label = {"7d": "за 7 дней", "all": "за всё время"}.get(view.period, "за сегодня")
     lines: list[list[_StyledPart]] = [[(f"СТАТИСТИКА {label}:", None)]]
-    for cat in LEISURE_CATEGORIES:
-        sec = float(view.categories.get(cat, 0.0))
-        lines.append([(f"  {CATEGORY_LABELS[cat]}: {int(sec // 60)} мин", None)])
+    labels = getattr(view, "category_labels", {}) or {}
+    for cat, sec in view.categories.items():
+        cat_label = labels.get(cat) or CATEGORY_LABELS.get(cat, cat)
+        lines.append([(f"  {cat_label}: {int(float(sec) // 60)} мин", None)])
     lines.append([
         ("  Блокировок: ", None),
         (str(view.blocks), FIGMA_RED if view.blocks else None),
@@ -1075,7 +1117,7 @@ def chat_reply_and_status(result: ChatResultView, color: bool = False) -> tuple[
         cooldown = float(p.get("cooldown_hours") or 0.0)
         has_relax = bool(p.get("has_relaxation"))
         lines = [
-            styled_text(f"✅ Применено сразу (демо-режим): {summary}", FIGMA_GREEN, color=color),
+            styled_text(f"✅ Применено сразу (мягкий режим): {summary}", FIGMA_GREEN, color=color),
             demo_strict_note(has_relax, cooldown, color=color),
         ]
         runtime = p.get("runtime") or {}
@@ -1114,7 +1156,7 @@ def render_api_error(exc: APIError) -> str:
     if code == "already_strict":
         return "Уже включён строгий режим."
     if code == "already_demo":
-        return "Уже демо-режим."
+        return "Уже мягкий режим."
     if code == "invalid_mode":
         return "Использование: strictor mode [strict|demo]"
     if code == "empty_key":

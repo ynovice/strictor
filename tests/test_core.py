@@ -62,7 +62,7 @@ def test_setup_signed_load_and_tamper(tmp_path):
     assert s2.load() is True
     st = s2.get_state()
     assert st.runtime["mode"] == "demo" and st.runtime["enabled"] is True
-    assert st.policy["allowances"] == {"gaming": None, "entertainment": None}
+    assert st.policy["allowances"] == {"gaming": None, "entertainment": None, "music": None}
     assert st.pending is None
 
     raw = json.loads((tmp_path / "policy.json").read_text(encoding="utf-8"))
@@ -162,15 +162,15 @@ def test_remove_and_deny_rules_and_protected_hours():
     # protected hours: expand -> tighten
     p = validate_ops(cfg, pol, rt, [{"op": "set_protected_hours", "schedule": [{"days": [0, 1, 2, 3, 4, 5], "start": "09:00", "end": "18:00"}]}], now)
     assert p.effects[0].kind == "tighten" and not p.requires_cooling
-    # shrink -> relax 48h
+    # shrink -> relax 24h (unified cooldown)
     p = validate_ops(cfg, pol, rt, [{"op": "set_protected_hours", "schedule": [{"days": [0, 1, 2, 3, 4], "start": "09:00", "end": "16:00"}]}], now)
-    assert p.effects[0].kind == "relax" and p.cooldown_hours == 48.0
-    # shift (mixed) -> relax 48h
+    assert p.effects[0].kind == "relax" and p.cooldown_hours == 24.0
+    # shift (mixed) -> relax 24h
     p = validate_ops(cfg, pol, rt, [{"op": "set_protected_hours", "schedule": [{"days": [0, 1, 2, 3, 4], "start": "10:00", "end": "19:00"}]}], now)
-    assert p.effects[0].kind == "relax" and p.cooldown_hours == 48.0
-    # remove all -> relax 48h
+    assert p.effects[0].kind == "relax" and p.cooldown_hours == 24.0
+    # remove all -> relax 24h
     p = validate_ops(cfg, pol, rt, [{"op": "set_protected_hours", "schedule": []}], now)
-    assert p.effects[0].kind == "relax" and p.cooldown_hours == 48.0
+    assert p.effects[0].kind == "relax" and p.cooldown_hours == 24.0
     # equal -> noop
     p = validate_ops(cfg, pol, rt, [{"op": "set_protected_hours", "schedule": pol["protected_hours"]}], now)
     assert not p.has_changes
@@ -181,33 +181,55 @@ def test_cooldown_parameters_are_editable_and_self_protecting():
     pol = default_policy([])
     rt = {"mode": "strict", "enabled": True}
     now = time.time()
+    assert cfg["cooldowns"] == {"hours": 24}
     # increase -> tightening, immediate
-    p = validate_ops(cfg, pol, rt, [{"op": "set_config", "key": "cooldowns.relax_hours", "value": 48}], now)
+    p = validate_ops(cfg, pol, rt, [{"op": "set_config", "key": "cooldowns.hours", "value": 48}], now)
     assert p.valid and p.effects[0].kind == "tighten" and not p.requires_cooling
     # decrease -> relaxation with pause equal to the OLD value
-    p = validate_ops(cfg, pol, rt, [{"op": "set_config", "key": "cooldowns.relax_hours", "value": 6}], now)
+    p = validate_ops(cfg, pol, rt, [{"op": "set_config", "key": "cooldowns.hours", "value": 6}], now)
     assert p.valid and p.effects[0].kind == "relax" and p.requires_cooling and p.cooldown_hours == 24.0
-    # schedule cooldown 48 -> 1 uses 48h
-    p = validate_ops(cfg, pol, rt, [{"op": "set_config", "key": "cooldowns.schedule_hours", "value": 1}], now)
-    assert p.cooldown_hours == 48.0
-    # multiple: two decreases -> max of old values
+    assert p.effects[0].params["old_cooldown_hours"] == 24.0
+    # raising then lowering within one plan pauses by the pre-decrease value (48)
     p = validate_ops(cfg, pol, rt, [
-        {"op": "set_config", "key": "cooldowns.relax_hours", "value": 12},
-        {"op": "set_config", "key": "cooldowns.schedule_hours", "value": 24},
+        {"op": "set_config", "key": "cooldowns.hours", "value": 48},
+        {"op": "set_config", "key": "cooldowns.hours", "value": 1},
     ], now)
-    assert p.requires_cooling and p.cooldown_hours == 48.0
-    # mixed: one increase, one decrease -> relaxation, max old value of decreased ones
-    p = validate_ops(cfg, pol, rt, [
-        {"op": "set_config", "key": "cooldowns.relax_hours", "value": 72},
-        {"op": "set_config", "key": "cooldowns.config_relax_hours", "value": 1},
-    ], now)
-    assert p.requires_cooling and p.cooldown_hours == 24.0
-    # zero allowed physically and reducing to zero still pauses by old value
-    p = validate_ops(cfg, pol, rt, [{"op": "set_config", "key": "cooldowns.strict_exit_hours", "value": 0}], now)
     assert p.valid and p.requires_cooling and p.cooldown_hours == 48.0
+    # zero allowed physically and reducing to zero still pauses by old value
+    p = validate_ops(cfg, pol, rt, [{"op": "set_config", "key": "cooldowns.hours", "value": 0}], now)
+    assert p.valid and p.requires_cooling and p.cooldown_hours == 24.0
     # out of range
-    p = validate_ops(cfg, pol, rt, [{"op": "set_config", "key": "cooldowns.relax_hours", "value": 721}], now)
+    p = validate_ops(cfg, pol, rt, [{"op": "set_config", "key": "cooldowns.hours", "value": 721}], now)
     assert not p.valid
+    # the four legacy cooldown keys no longer exist
+    for legacy_key in ("cooldowns.relax_hours", "cooldowns.schedule_hours", "cooldowns.config_relax_hours", "cooldowns.strict_exit_hours"):
+        p = validate_ops(cfg, pol, rt, [{"op": "set_config", "key": legacy_key, "value": 4}], now)
+        assert not p.valid and p.issues[0].code == "unknown_config_key"
+
+
+def test_single_cooldown_applies_to_every_kind_of_relaxation():
+    cfg = default_config()
+    cfg["cooldowns"]["hours"] = 5
+    now = 1_800_000_000.0
+    pol = default_policy([{"days": [0, 1, 2, 3, 4], "start": "09:00", "end": "18:00"}])
+    rt = {"mode": "strict", "enabled": True}
+    ops_list = [
+        [{"op": "set_allowance", "category": "gaming", "daily_minutes": 60}],
+        [{"op": "set_config", "key": "monitor.poll_interval_seconds", "value": 2.0}],
+        [{"op": "add_deny", "category": "entertainment", "text": "Без шортсов"}],
+        [{"op": "set_protected_hours", "schedule": [{"days": [0, 1, 2, 3, 4], "start": "09:00", "end": "17:00"}]}],
+        [{"op": "set_mode", "mode": "demo"}],
+        [{"op": "control_off"}],
+    ]
+    # deny rule needs to exist before it can be relaxed
+    p_add = validate_ops(cfg, pol, rt, ops_list[2], now)
+    pol_with_deny = p_add.new_policy
+    ops_list[2] = [{"op": "remove_deny", "id": "d1"}]
+    for ops in ops_list:
+        p = validate_ops(cfg, pol_with_deny, rt, ops, now)
+        assert p.valid and p.requires_cooling, (ops, p.issues)
+        assert p.cooldown_hours == 5.0, (ops, p.effects)
+        assert all(e.cooldown_hours == 5.0 for e in p.effects if e.kind == "relax")
 
 
 def test_config_directions_and_fixed_keys():
@@ -263,15 +285,15 @@ def test_mode_and_control_ops():
     now = time.time()
     p = validate_ops(cfg, pol, rt, [{"op": "set_mode", "mode": "strict"}], now)
     assert p.valid and p.effects[0].kind == "tighten" and not p.requires_cooling and p.new_runtime["mode"] == "strict"
-    # strict -> demo cooling 48h
+    # strict -> demo cooling 24h (unified)
     p = validate_ops(cfg, pol, {"mode": "strict", "enabled": True}, [{"op": "set_mode", "mode": "demo"}], now)
-    assert p.requires_cooling and p.cooldown_hours == 48.0 and p.new_runtime["mode"] == "demo"
+    assert p.requires_cooling and p.cooldown_hours == 24.0 and p.new_runtime["mode"] == "demo"
     # off in strict
     p = validate_ops(cfg, pol, {"mode": "strict", "enabled": True}, [{"op": "control_off"}], now)
-    assert p.requires_cooling and p.cooldown_hours == 48.0 and p.new_runtime == {"mode": "demo", "enabled": False}
-    # off in demo: validator still tags the strict-would-wait 48h, runtime disabled
+    assert p.requires_cooling and p.cooldown_hours == 24.0 and p.new_runtime == {"mode": "demo", "enabled": False}
+    # off in demo: validator still tags the strict-would-wait 24h, runtime disabled
     p = validate_ops(cfg, pol, {"mode": "demo", "enabled": True}, [{"op": "control_off"}], now)
-    assert p.cooldown_hours == 48.0 and p.new_runtime == {"mode": "demo", "enabled": False}
+    assert p.cooldown_hours == 24.0 and p.new_runtime == {"mode": "demo", "enabled": False}
     # already off -> noop
     p = validate_ops(cfg, pol, {"mode": "demo", "enabled": False}, [{"op": "control_off"}], now)
     assert not p.has_changes
@@ -439,48 +461,20 @@ def test_quota_snapshot(tmp_path):
 # --------------------------------------------------------------------------- quote confirmation
 
 
-def test_quote_normalization_and_confirm_flow(monkeypatch):
+def test_quote_normalization_and_bank():
     text = "Не потому мы не решаемся, что трудно; трудно потому, что мы не решаемся."
     assert confirm_mod.quote_matches(text, "не потому мы не решаемся что трудно, трудно потому что мы не решаемся")
     assert confirm_mod.quote_matches("Всё пройдёт — ёжик!", "все пройдет ежик")
     assert not confirm_mod.quote_matches(text, "совсем другое")
     assert not confirm_mod.quote_matches(text, "   ")
     cfg = default_config()
-    monkeypatch.setattr(confirm_mod, "quote_from_config", lambda _cfg, exclude=None: {"text": text, "author": "Сенека"})
-    prompts: list[str] = []
-    answers = iter(["неверно", text])
-    ok = confirm_mod.quote_confirm_local(
-        "Подтвердите:", cfg, input_fn=lambda _p: (prompts.append(_p) or next(answers)), print_fn=lambda _s: None, max_attempts=3
-    )
-    assert ok is True and len(prompts) == 2  # two attempts (first wrong, second right)
-    answers = iter(["a", "b"])
-    assert confirm_mod.quote_confirm_local("x", cfg, input_fn=lambda _p: next(answers), print_fn=lambda _s: None, max_attempts=2) is False
     # all quotes in bank are usable with default length bounds
     from strictor.content import QUOTES, pick_quote
 
     q = pick_quote(cfg["confirmation"]["quote_min_chars"], cfg["confirmation"]["quote_max_chars"])
     assert any(q["text"] == x["text"] for x in QUOTES)
-
-
-def test_setup_wizard_paths(tmp_path):
-    from strictor.setup_wizard import parse_days_spec, run_setup
-
-    assert parse_days_spec("1-5", []) == [0, 1, 2, 3, 4]
-    assert parse_days_spec("6-7", []) == [5, 6]
-    assert parse_days_spec("0", [0]) == []
-    assert parse_days_spec("пн, ср, пт", []) == [0, 2, 4]
-    # Basic wizard: default schedule, default cooldowns, no allowances.
-    answers = iter(["", "", "", "", "", "", "", "", "n", "n"])
-    logs: list[str] = []
-    ok = run_setup(tmp_path, input_fn=lambda _p: next(answers), print_fn=logs.append, prompt_api_key=False)
-    assert ok is True
-    store = StateStore(tmp_path)
-    assert store.load() is True
-    st = store.get_state()
-    assert st.config["cooldowns"]["relax_hours"] == 24
-    assert st.policy["allowances"]["gaming"] is None
-    assert st.runtime["mode"] == "demo"
-    assert len(st.policy["protected_hours"]) == 1
+    q2 = confirm_mod.quote_from_config(cfg)
+    assert q2["text"] and q2["author"] and len(q2["text"]) >= cfg["confirmation"]["quote_min_chars"]
 
 
 def test_quota_snapshot_last_date_is_json_serialisable_with_history(tmp_path):

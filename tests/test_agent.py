@@ -230,7 +230,7 @@ def test_demo_chat_applies_immediately_with_strict_warning(demo):
     )
     reply, status = chat_reply_and_status(r)
     assert r.status_code == "applied_demo" and reply == "Разрешаю."
-    assert "Применено сразу (демо-режим)" in status
+    assert "Применено сразу (мягкий режим)" in status
     assert "охлаждения 24 ч" in status and "цитатой" in status
     assert demo.fake.guardian_calls == []
     st = demo.state()
@@ -243,13 +243,13 @@ def test_demo_chat_applies_immediately_with_strict_warning(demo):
 def test_demo_chat_config_and_cooldown_changes_immediate(demo):
     r = demo.chat("Ужесточь", {"reply": "Готово.", "ops": [{"op": "set_config", "key": "monitor.poll_interval_seconds", "value": 0.5}], "summary": "poll 0.5"})
     _, status = chat_reply_and_status(r)
-    assert "Применено сразу (демо-режим)" in status and ("ужесточение" in status.lower() or "без паузы" in status)
+    assert "Применено сразу (мягкий режим)" in status and ("ужесточение" in status.lower() or "без паузы" in status)
     assert demo.state().config["monitor"]["poll_interval_seconds"] == 0.5
-    r = demo.chat("Ослабь охлаждение", {"reply": "Ок.", "ops": [{"op": "set_config", "key": "cooldowns.relax_hours", "value": 2}], "summary": "охлаждение 2 ч"})
+    r = demo.chat("Ослабь охлаждение", {"reply": "Ок.", "ops": [{"op": "set_config", "key": "cooldowns.hours", "value": 2}], "summary": "охлаждение 2 ч"})
     _, status = chat_reply_and_status(r)
-    assert "Применено сразу (демо-режим)" in status
+    assert "Применено сразу (мягкий режим)" in status
     assert "охлаждения 24 ч" in status  # warned about the OLD cooldown value
-    assert demo.state().config["cooldowns"]["relax_hours"] == 2
+    assert demo.state().config["cooldowns"]["hours"] == 2
     # invalid / fixed parameter rejected deterministically, no Guardian
     r = demo.chat("Смени API", {"reply": "Сейчас.", "ops": [{"op": "set_config", "key": "api.base_url", "value": "https://evil.example"}], "summary": "api"})
     reply, _ = chat_reply_and_status(r)
@@ -360,14 +360,14 @@ def test_strict_off_requires_cooldown_confirm_and_on_restores_demo(strict):
     res = strict.client.confirm_pending(view.pending["id"])
     assert res.outcome == "applied"
     assert strict.state().policy["allowances"]["gaming"]["daily_minutes"] == 95
-    # strict off -> pending 48h, control stays strict and enabled
+    # strict off -> pending 24h (unified cooldown), control stays strict and enabled
     res = strict.client.control_off("Выключение контроля")
-    assert res.outcome == "pending" and res.pending["cooldown_hours"] == 48.0
+    assert res.outcome == "pending" and res.pending["cooldown_hours"] == 24.0
     msg = pending_message(res.pending, "Выключение в строгом режиме требует охлаждения. Пока контроль продолжает работать.")
-    assert "охлаждения" in msg and "48 ч" in msg
+    assert "охлаждения" in msg and "24 ч" in msg
     st = strict.state()
     assert st.runtime["mode"] == "strict" and st.runtime["enabled"] is True
-    assert st.pending is not None and st.pending["cooldown_hours"] == 48.0
+    assert st.pending is not None and st.pending["cooldown_hours"] == 24.0
     assert strict.agent.monitor is not None and strict.agent.monitor.is_alive()
     # cancel -> still strict
     strict.client.cancel_pending()
@@ -392,7 +392,7 @@ def test_strict_off_requires_cooldown_confirm_and_on_restores_demo(strict):
 
 
 def test_confirm_pending_requires_cooldown_and_matching_id(strict):
-    strict.client.set_mode("demo")  # creates pending 48h
+    strict.client.set_mode("demo")  # creates pending 24h
     view = strict.client.pending()
     assert view.pending is not None and not view.can_confirm and view.remaining_seconds > 0
     with pytest.raises(APIError) as exc_info:
@@ -410,8 +410,8 @@ def test_confirm_pending_requires_cooldown_and_matching_id(strict):
 
 
 def test_mode_demo_and_strict_commands(strict):
-    res = strict.client.set_mode("demo", "Возврат в демо-режим")
-    assert res.outcome == "pending" and res.pending["cooldown_hours"] == 48.0
+    res = strict.client.set_mode("demo", "Возврат в мягкий режим")
+    assert res.outcome == "pending" and res.pending["cooldown_hours"] == 24.0
     with pytest.raises(APIError) as exc_info:
         strict.client.control_off()
     assert exc_info.value.code == "pending_exists"
@@ -438,7 +438,7 @@ def test_mode_demo_and_strict_commands(strict):
 def test_strict_chat_control_off_pending_and_key_check(strict):
     r = strict.chat("выключи", {"reply": "Отложено.", "ops": [{"op": "control_off"}], "summary": "выключение"}, approve=True)
     _, status = chat_reply_and_status(r)
-    assert "отложено" in status and "48 ч" in status
+    assert "отложено" in status and "24 ч" in status
     st = strict.state()
     assert st.runtime["mode"] == "strict" and st.runtime["enabled"] is True
     assert st.pending is not None
@@ -451,9 +451,9 @@ def test_strict_chat_control_off_pending_and_key_check(strict):
 
 
 def test_demo_strict_mode_switch_and_pending_warning(strict):
-    r = strict.chat("хочу демо", {"reply": "Отложено.", "ops": [{"op": "set_mode", "mode": "demo"}], "summary": "демо"}, approve=True)
+    r = strict.chat("хочу мягкий режим", {"reply": "Отложено.", "ops": [{"op": "set_mode", "mode": "demo"}], "summary": "мягкий режим"}, approve=True)
     _, status = chat_reply_and_status(r)
-    assert "отложено" in status and "48 ч" in status
+    assert "отложено" in status and "24 ч" in status
 
 
 def test_status_over_ipc_with_usage_history_is_json_serialisable(demo):

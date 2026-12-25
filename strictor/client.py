@@ -26,6 +26,7 @@ from .contract import (
     StatsView,
     StatusView,
     CMD_APPLY_CONFIG,
+    CMD_APPLY_OPS,
     CMD_CANCEL_PENDING,
     CMD_CHAT,
     CMD_CHECK_API_KEY,
@@ -121,6 +122,11 @@ class CoreClient:
     def apply_config(self, text: str, *, confirmed: bool = False, summary: str | None = None) -> ChangeResult:
         return ChangeResult.from_dict(
             self._call(CMD_APPLY_CONFIG, {"text": text, "confirmed": bool(confirmed), "summary": summary or ""})
+        )
+
+    def apply_ops(self, ops: list[dict[str, Any]], *, confirmed: bool = False, summary: str | None = None) -> ChangeResult:
+        return ChangeResult.from_dict(
+            self._call(CMD_APPLY_OPS, {"ops": ops, "confirmed": bool(confirmed), "summary": summary or ""})
         )
 
     def reload(self, timeout: float = 10.0) -> AckResult:

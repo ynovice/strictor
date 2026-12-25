@@ -15,11 +15,17 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
+from .categories import ensure_policy_categories
 from .config import (
     ConfigError,
     dump_toml,
     parse_toml,
+    is_legacy_cooldown_config,
+    migrate_legacy_cooldowns,
+    upgrade_legacy_trusted_processes,
+    upgrade_update_repo,
     validate_config,
+    validate_legacy_config,
 )
 from .integrity import dpapi_protect, dpapi_unprotect
 from .models import State, now_iso  # noqa: F401  (re-exported for convenience)
@@ -109,13 +115,26 @@ class StateStore:
             raise IntegrityError(f"signature mismatch: {name}")
         return data
 
+    @staticmethod
+    def _sort_trusted_processes(config: dict[str, Any]) -> dict[str, Any]:
+        cfg = copy.deepcopy(config)
+        mon = cfg.get("monitor") if isinstance(cfg, dict) else None
+        if isinstance(mon, dict) and isinstance(mon.get("trusted_processes"), list):
+            mon["trusted_processes"] = sorted({
+                item.strip().lower()
+                for item in mon["trusted_processes"]
+                if isinstance(item, str) and item.strip()
+            })
+        return cfg
+
     def _write_config(self, config: dict[str, Any]) -> None:
-        config = validate_config(config)
+        config = validate_config(self._sort_trusted_processes(config))
         key = self._hmac_key(create=True)
         self._atomic_write(self._p(self.CONFIG_FILE), dump_toml(config).encode("utf-8"))
         self._atomic_write(self._p(self.CONFIG_SIG), self._sign(config, key).encode("ascii"))
 
-    def _read_config(self) -> dict[str, Any]:
+    def _read_config(self) -> tuple[dict[str, Any], bool]:
+        """Read, verify and normalize config. Returns (config, migrated_from_legacy_cooldowns)."""
         key = self._hmac_key(create=False)
         path = self._p(self.CONFIG_FILE)
         try:
@@ -126,10 +145,17 @@ class StateStore:
             raise
         except Exception as exc:  # noqa: BLE001
             raise IntegrityError("configuration files are missing or corrupted") from exc
+        if is_legacy_cooldown_config(parsed):
+            # Verify the signature against the legacy normalized shape first,
+            # then convert the four cooldown durations into the unified value.
+            legacy_norm = validate_legacy_config(parsed)
+            if not hmac.compare_digest(sig, self._sign(legacy_norm, key)):
+                raise IntegrityError(f"signature mismatch: {self.CONFIG_FILE}")
+            return migrate_legacy_cooldowns(parsed), True
         config = validate_config(parsed)
         if not hmac.compare_digest(sig, self._sign(config, key)):
             raise IntegrityError(f"signature mismatch: {self.CONFIG_FILE}")
-        return config
+        return config, False
 
     @staticmethod
     def _atomic_write(path: Path, data: bytes) -> None:
@@ -233,14 +259,34 @@ class StateStore:
                 return False
             if not self.is_configured():
                 raise IntegrityError("configuration file set is incomplete")
-            config = self._read_config()
+            config, migrated_cooldowns = self._read_config()
+            upgraded_trusted = upgrade_legacy_trusted_processes(config)
+            upgraded_update_repo = upgrade_update_repo(config)
             policy = self._read_signed_json(self.POLICY_FILE)
+            upgraded_categories = ensure_policy_categories(policy)
             runtime = self._read_signed_json(self.RUNTIME_FILE)
             pending = self._read_signed_json(self.PENDING_FILE) if self._p(self.PENDING_FILE).exists() else None
             api_key = self._decode_secret(self._p(self.SECRETS_FILE).read_bytes()).strip()
             if not api_key:
                 raise IntegrityError("empty API key")
             self._validate_loaded(config, policy, runtime, pending)
+            if upgraded_trusted or migrated_cooldowns or upgraded_update_repo:
+                # Untouched legacy config: persist and re-sign the expanded
+                # built-in trusted-process defaults and/or the unified cooldown.
+                # Read-only contexts (e.g. unelevated CLI fallback) still use the
+                # upgraded in-memory state; the elevated agent persists it on its
+                # next load.
+                try:
+                    self._write_config(config)
+                except OSError:
+                    pass
+            if upgraded_categories:
+                # Legacy policy without categories: add the default editable
+                # category list and matching allowance slots, then re-sign.
+                try:
+                    self._write_signed_json(self.POLICY_FILE, policy)
+                except OSError:
+                    pass
             self.state = State(config=config, policy=policy, runtime=runtime, pending=pending)
             self._api_key = api_key
             self._mtimes = self._stat_mtimes()
@@ -268,7 +314,7 @@ class StateStore:
             return self.state.copy()
 
     def _write_all(self, state: State) -> None:
-        config = validate_config(state.config)
+        config = validate_config(self._sort_trusted_processes(state.config))
         validate_policy_structure(state.policy)
         validate_runtime_structure(state.runtime)
         validate_pending_structure(state.pending)

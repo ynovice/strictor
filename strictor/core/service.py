@@ -38,7 +38,7 @@ from .config import (
     parse_toml,
     validate_config,
 )
-from .constants import LEISURE_CATEGORIES
+from .categories import leisure_categories
 from .deepseek import DeepSeekClient, DeepSeekError
 from .errors import PolicyError
 from .models import State
@@ -185,7 +185,7 @@ class CoreService:
     def stats(self, period: str = "today") -> StatsView:
         if period not in ("today", "7d", "all"):
             raise APIError("invalid_period", details={"period": period})
-        self.store.refresh_if_changed()
+        st = self.store.refresh_if_changed()
         now = float(self.clock())
         if period == "7d":
             start = now - 7 * 86400.0
@@ -193,9 +193,11 @@ class CoreService:
             start = 0.0
         else:
             start = day_start_ts(now)
+        leisure = leisure_categories(st.policy)
         categories = {
-            cat: self.usage.seconds_between((cat,), start, now + 1.0) for cat in LEISURE_CATEGORIES
+            str(c.get("id")): self.usage.seconds_between((str(c.get("id")),), start, now + 1.0) for c in leisure
         }
+        labels = {str(c.get("id")): str(c.get("name") or c.get("id")) for c in leisure}
         blocks = self.usage.count_events("blocked", start)
         offline_blocks = self.usage.count_events("offline_block", start)
         api = self.usage.api_summary(start)
@@ -203,6 +205,7 @@ class CoreService:
         return StatsView(
             period=period, start_ts=start, now_ts=now, categories=categories,
             blocks=blocks, offline_blocks=offline_blocks, api=api, events=events,
+            category_labels=labels,
         )
 
     def get_config_text(self) -> ConfigTextView:
@@ -477,6 +480,62 @@ class CoreService:
             self._notify_runtime()
             return ChangeResult(
                 action="reconfigure", outcome="applied", summary=summary, effects=effects,
+                pending=None, runtime=copy.deepcopy(new_state.runtime),
+                details={"mode_before": "strict"},
+            )
+
+    def apply_ops(self, ops: Any, summary: str | None = None, confirmed: bool = False, source: str = "cli") -> ChangeResult:
+        """Apply explicit policy ops (category management etc.) with the regular mode rules."""
+        summary = summary or ""
+        with self._op_lock:
+            st = self.store.refresh_if_changed()
+            now = float(self.clock())
+            plan = validate_ops(st.config, st.policy, st.runtime, ops, now)
+            if not plan.valid:
+                raise APIError("validation_failed", details={"issues": [i.to_dict() for i in plan.issues]})
+            if not plan.has_changes:
+                return ChangeResult(
+                    action="apply_ops", outcome="noop", summary=summary,
+                    effects=[], pending=copy.deepcopy(st.pending), runtime=copy.deepcopy(st.runtime),
+                )
+            if st.pending is not None:
+                raise self._pending_exists_error(st.pending)
+            effects = [e.to_dict() for e in plan.effects]
+            if st.runtime["mode"] == "demo":
+                new_state = apply_plan(st, plan, now, history_kind="demo_applied", summary=summary, source=source)
+                self.store.set_state(new_state)
+                self.usage.log_event(
+                    "policy_applied_demo", reason=summary, details=json.dumps(effects, ensure_ascii=False), ts=now,
+                )
+                self._notify_runtime()
+                return ChangeResult(
+                    action="apply_ops", outcome="applied", summary=summary, effects=effects,
+                    pending=None, runtime=copy.deepcopy(new_state.runtime),
+                    details={"mode_before": "demo"},
+                )
+            if plan.requires_cooling:
+                pending = make_pending(plan, now, user_request="strictor categories", source=source, summary=summary)
+                new = attach_pending(st, pending, now, pending["summary"], source)
+                self.store.set_state(new)
+                self.usage.log_event(
+                    "policy_pending", reason=summary, details=json.dumps(effects, ensure_ascii=False), ts=now,
+                )
+                self._notify_runtime()
+                return ChangeResult(
+                    action="apply_ops", outcome="pending", summary=pending["summary"], effects=effects,
+                    pending=copy.deepcopy(pending), runtime=copy.deepcopy(st.runtime),
+                    details={"mode_before": "strict", "cooldown_hours": plan.cooldown_hours},
+                )
+            if not confirmed:
+                raise APIError("quote_required")
+            new_state = apply_plan(st, plan, now, history_kind="applied", summary=summary, source=source)
+            self.store.set_state(new_state)
+            self.usage.log_event(
+                "policy_applied", reason=summary, details=json.dumps(effects, ensure_ascii=False), ts=now,
+            )
+            self._notify_runtime()
+            return ChangeResult(
+                action="apply_ops", outcome="applied", summary=summary, effects=effects,
                 pending=None, runtime=copy.deepcopy(new_state.runtime),
                 details={"mode_before": "strict"},
             )

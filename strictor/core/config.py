@@ -18,7 +18,11 @@ from typing import Any
 
 from .constants import CATEGORIES, LEISURE_CATEGORIES
 
-DEFAULT_TRUSTED_PROCESSES = [
+# Old default list shipped before Windows shell/inbox defaults were added.
+# It is only used to upgrade untouched legacy configs on load (see
+# `upgrade_legacy_trusted_processes`), so that existing installations receive
+# the new built-in defaults while user-customized lists remain intact.
+LEGACY_DEFAULT_TRUSTED_PROCESSES = [
     "code.exe", "cursor.exe", "windsurf.exe", "devenv.exe", "idea64.exe", "pycharm64.exe",
     "webstorm64.exe", "golang64.exe", "clion64.exe", "rider64.exe", "studio64.exe",
     "androidstudio64.exe", "zed.exe", "sublime_text.exe", "winword.exe", "excel.exe",
@@ -30,9 +34,59 @@ DEFAULT_TRUSTED_PROCESSES = [
     "7zfm.exe", "winrar.exe",
 ]
 
+# Process names checked against the foreground window; ".exe" and case are
+# optional at matching time.  Besides work/IDE apps this includes Windows
+# shell components (task switching, Quick Settings, Start, Search, Settings),
+# OS utilities/accessibility tools and built-in inbox productivity apps.
+# Browsers, Store, media players, Game Bar/Xbox and built-in games are
+# deliberately NOT trusted: they are channels for leisure/procrastination.
+PREVIOUS_DEFAULT_TRUSTED_PROCESSES = [
+    # IDE, terminals, engineering and other work tools
+    "code.exe", "cursor.exe", "windsurf.exe", "devenv.exe", "idea64.exe", "pycharm64.exe",
+    "webstorm64.exe", "goland64.exe", "clion64.exe", "rider64.exe", "studio64.exe",
+    "androidstudio64.exe", "zed.exe", "sublime_text.exe", "notepad++.exe", "postman.exe",
+    "dbeaver.exe", "docker desktop.exe", "windowsterminal.exe", "powershell.exe",
+    "powershell_ise.exe", "pwsh.exe", "cmd.exe", "wt.exe", "conhost.exe", "openconsole.exe",
+    # office, PDF, creative and archive tools
+    "winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "onenote.exe", "mspub.exe",
+    "visio.exe", "acrord32.exe", "acrobat.exe", "foxitpdfreader.exe", "figma.exe",
+    "illustrator.exe", "photoshop.exe", "blender.exe", "autocad.exe", "7zfm.exe", "winrar.exe",
+    # Windows shell: task switching, Quick Settings, Start, Search, input, system UI
+    "explorer.exe", "shellhost.exe", "shellexperiencehost.exe", "startmenuexperiencehost.exe",
+    "searchhost.exe", "searchapp.exe", "searchui.exe", "applicationframehost.exe",
+    "textinputhost.exe", "lockapp.exe", "logonui.exe", "dwm.exe", "sihost.exe",
+    "taskhostw.exe", "ctfmon.exe", "runtimebroker.exe", "dllhost.exe", "rundll32.exe",
+    "backgroundtaskhost.exe", "openwith.exe", "pickerhost.exe", "filepicker.exe",
+    "consent.exe", "credentialuibroker.exe", "useraccountcontrolsettings.exe",
+    "systemsettings.exe", "screenclippinghost.exe", "phoneexperiencehost.exe",
+    # Windows accessories, accessibility, diagnostics and admin tools
+    "notepad.exe", "wordpad.exe", "write.exe", "mspaint.exe", "paint3d.exe", "calc.exe",
+    "calculatorapp.exe", "snippingtool.exe", "taskmgr.exe", "control.exe", "mmc.exe",
+    "eventvwr.exe", "regedit.exe", "msconfig.exe", "msinfo32.exe", "perfmon.exe",
+    "resmon.exe", "dfrgui.exe", "cleanmgr.exe", "charmap.exe", "osk.exe", "magnify.exe",
+    "narrator.exe", "voiceaccess.exe", "livecaptions.exe", "utilman.exe", "msra.exe",
+    "psr.exe", "mdsched.exe", "mstsc.exe", "iscsicpl.exe", "odbcad32.exe",
+    "recoverydrive.exe", "msiexec.exe",
+    # Built-in inbox apps (utilities and productivity)
+    "photos.exe", "microsoft.photos.exe", "time.exe", "windowscamera.exe", "soundrec.exe",
+    "soundrecorder.exe", "windowsoundrecorder.exe", "gethelp.exe", "tips.exe",
+    "feedbackhub.exe", "sechealthui.exe", "olk.exe", "hxoutlook.exe",
+    "hxcalendarappimm.exe", "devhome.exe", "microsoft.notes.exe", "todo.exe", "maps.exe",
+    "windowsmaps.exe", "people.exe", "peopleexperiencehost.exe", "microsoft.people.exe",
+    "printdialog.exe", "fileexplorer.exe", "appresolverux.exe",
+]
+
+
+# Current built-in defaults: the previous Windows set plus Strictor's own
+# process and Happ, kept in alphabetical order for deterministic UI lists.
+DEFAULT_TRUSTED_PROCESSES = sorted(
+    set(PREVIOUS_DEFAULT_TRUSTED_PROCESSES) | {"happ.exe", "strictor.exe"}
+)
 DEFAULT_API_BASE_URL = "https://api.deepseek.com"
 DEFAULT_API_MODEL = "deepseek-flash"
-DEFAULT_UPDATE_REPO = "your-github-username/strictor"
+DEFAULT_UPDATE_REPO = "ynovice/strictor"
+# Placeholder shipped in earlier builds; upgraded to DEFAULT_UPDATE_REPO on load.
+LEGACY_UPDATE_REPOS = frozenset({"your-github-username/strictor"})
 
 # direction:
 #   up_tight         — increasing the value tightens control
@@ -75,14 +129,25 @@ CONFIG_SCHEMA: dict[str, dict[str, Any]] = {
     "confirmation.max_attempts": {"type": "int", "min": 1, "max": 10, "default": 5, "editable": True, "direction": "neutral"},
     "confirmation.quote_min_chars": {"type": "int", "min": 20, "max": 120, "default": 30, "editable": True, "direction": "neutral"},
     "confirmation.quote_max_chars": {"type": "int", "min": 60, "max": 400, "default": 180, "editable": True, "direction": "neutral"},
-    "cooldowns.relax_hours": {"type": "int", "min": 0, "max": 720, "default": 24, "editable": True, "direction": "cooldown"},
-    "cooldowns.schedule_hours": {"type": "int", "min": 0, "max": 720, "default": 48, "editable": True, "direction": "cooldown"},
-    "cooldowns.config_relax_hours": {"type": "int", "min": 0, "max": 720, "default": 24, "editable": True, "direction": "cooldown"},
-    "cooldowns.strict_exit_hours": {"type": "int", "min": 0, "max": 720, "default": 48, "editable": True, "direction": "cooldown"},
+    "cooldowns.hours": {"type": "int", "min": 0, "max": 720, "default": 24, "editable": True, "direction": "cooldown"},
     "updates.repo": {"type": "str", "default": DEFAULT_UPDATE_REPO, "editable": False, "direction": "fixed"},
 }
 
 CONFIG_SECTIONS = ("api", "vision", "monitor", "overlay", "fail_closed", "confirmation", "cooldowns", "updates")
+
+# Shipped before cooldowns were unified into a single `cooldowns.hours` value.
+# Kept only to verify and migrate existing signed strictor.toml files on load.
+LEGACY_COOLDOWN_SCHEMA: dict[str, dict[str, Any]] = {
+    "cooldowns.relax_hours": {"type": "int", "min": 0, "max": 720, "default": 24},
+    "cooldowns.schedule_hours": {"type": "int", "min": 0, "max": 720, "default": 48},
+    "cooldowns.config_relax_hours": {"type": "int", "min": 0, "max": 720, "default": 24},
+    "cooldowns.strict_exit_hours": {"type": "int", "min": 0, "max": 720, "default": 48},
+}
+_LEGACY_COOLDOWN_LEAVES = tuple(k.split(".", 1)[1] for k in LEGACY_COOLDOWN_SCHEMA)
+_LEGACY_CONFIG_SCHEMA: dict[str, dict[str, Any]] = {
+    **{k: v for k, v in CONFIG_SCHEMA.items() if not k.startswith("cooldowns.")},
+    **LEGACY_COOLDOWN_SCHEMA,
+}
 
 
 @dataclass
@@ -117,6 +182,52 @@ def default_config() -> dict[str, Any]:
     return cfg
 
 
+def _legacy_trusted_key_set(entries: list[str]) -> set[str]:
+    keys: set[str] = set()
+    for item in entries:
+        name = item.strip().lower()
+        if name == "golang64.exe":  # typo in the shipped legacy default
+            name = "goland64.exe"
+        if name:
+            keys.add(name)
+    return keys
+
+
+_LEGACY_TRUSTED_KEYS = _legacy_trusted_key_set(LEGACY_DEFAULT_TRUSTED_PROCESSES)
+_PREVIOUS_TRUSTED_KEYS = {key for key in _legacy_trusted_key_set(PREVIOUS_DEFAULT_TRUSTED_PROCESSES)}
+
+
+def upgrade_legacy_trusted_processes(cfg: dict[str, Any]) -> bool:
+    """Upgrade an untouched earlier default trusted list to the current defaults.
+
+    Only a list that exactly matches a previously shipped default is replaced,
+    so custom additions/removals made by the user are never touched.
+    Returns True when the config was modified.
+    """
+    mon = cfg.get("monitor") if isinstance(cfg, dict) else None
+    if not isinstance(mon, dict):
+        return False
+    current = mon.get("trusted_processes")
+    if not isinstance(current, list) or not all(isinstance(x, str) for x in current):
+        return False
+    if _legacy_trusted_key_set(current) not in (_LEGACY_TRUSTED_KEYS, _PREVIOUS_TRUSTED_KEYS):
+        return False
+    mon["trusted_processes"] = list(DEFAULT_TRUSTED_PROCESSES)
+    return True
+
+
+def upgrade_update_repo(cfg: dict[str, Any]) -> bool:
+    """Replace the untouched placeholder update repository with the current default."""
+    upd = cfg.get("updates") if isinstance(cfg, dict) else None
+    if not isinstance(upd, dict):
+        return False
+    repo = upd.get("repo")
+    if not isinstance(repo, str) or repo.strip() not in LEGACY_UPDATE_REPOS:
+        return False
+    upd["repo"] = DEFAULT_UPDATE_REPO
+    return True
+
+
 def get_cfg(cfg: dict[str, Any], key: str) -> Any:
     sec, leaf = key.split(".", 1)
     return cfg[sec][leaf]
@@ -128,7 +239,10 @@ def set_cfg(cfg: dict[str, Any], key: str, value: Any) -> None:
 
 
 def normalize_config_value(key: str, value: Any) -> Any:
-    spec = CONFIG_SCHEMA[key]
+    return _normalize_value(key, value, CONFIG_SCHEMA[key])
+
+
+def _normalize_value(key: str, value: Any, spec: dict[str, Any]) -> Any:
     typ = spec["type"]
     if typ == "int":
         if isinstance(value, bool) or not isinstance(value, int):
@@ -175,6 +289,15 @@ def normalize_config_value(key: str, value: Any) -> Any:
 
 def validate_config(cfg: Any) -> dict[str, Any]:
     """Validate a complete config dict; returns a normalized deep copy or raises ConfigError."""
+    return _validate_config_with_schema(cfg, CONFIG_SCHEMA)
+
+
+def validate_legacy_config(cfg: Any) -> dict[str, Any]:
+    """Validate the pre-unification config shape (four cooldown durations)."""
+    return _validate_config_with_schema(cfg, _LEGACY_CONFIG_SCHEMA)
+
+
+def _validate_config_with_schema(cfg: Any, schema: dict[str, dict[str, Any]]) -> dict[str, Any]:
     if not isinstance(cfg, dict):
         raise ConfigError(ConfigIssue("not_table"))
     issues: list[ConfigIssue] = []
@@ -187,15 +310,15 @@ def validate_config(cfg: Any) -> dict[str, Any]:
         out[sec] = {}
         for k, _v in cfg[sec].items():
             full = f"{sec}.{k}"
-            if full not in CONFIG_SCHEMA:
+            if full not in schema:
                 issues.append(ConfigIssue("unknown_param", {"section": sec, "param": k}))
-    for key in CONFIG_SCHEMA:
+    for key in schema:
         sec, leaf = key.split(".", 1)
         if not isinstance(cfg.get(sec), dict) or leaf not in cfg[sec]:
             issues.append(ConfigIssue("missing_param", {"key": key}))
             continue
         try:
-            out[sec][leaf] = normalize_config_value(key, cfg[sec][leaf])
+            out[sec][leaf] = _normalize_value(key, cfg[sec][leaf], schema[key])
         except ConfigError as exc:
             issues.extend(exc.issues)
     if issues:
@@ -207,6 +330,30 @@ def validate_config(cfg: Any) -> dict[str, Any]:
     if out["fail_closed"]["backoff_initial_seconds"] > out["fail_closed"]["backoff_max_seconds"]:
         raise ConfigError(ConfigIssue("backoff_bounds"))
     return out
+
+
+def is_legacy_cooldown_config(raw: Any) -> bool:
+    """True for a raw parsed config that still uses the four legacy cooldown keys."""
+    if not isinstance(raw, dict):
+        return False
+    cd = raw.get("cooldowns")
+    if not isinstance(cd, dict) or "hours" in cd:
+        return False
+    return any(k in cd for k in _LEGACY_COOLDOWN_LEAVES)
+
+
+def migrate_legacy_cooldowns(raw: dict[str, Any]) -> dict[str, Any]:
+    """Return a new-schema config from a legacy one.
+
+    The single unified cooldown is taken from the old general relaxation
+    duration (`relax_hours`, default 24 h); the other legacy durations are
+    dropped. The caller must have verified the legacy signature first.
+    """
+    legacy = validate_legacy_config(raw)
+    hours = int(legacy["cooldowns"].get("relax_hours", CONFIG_SCHEMA["cooldowns.hours"]["default"]))
+    migrated = {sec: dict(raw.get(sec, {})) for sec in CONFIG_SECTIONS if sec != "cooldowns"}
+    migrated["cooldowns"] = {"hours": hours}
+    return validate_config(migrated)
 
 
 def _fmt_toml_value(v: Any) -> str:

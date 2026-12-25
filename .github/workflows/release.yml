@@ -23,17 +23,27 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-build.txt pytest
 
+      - name: Verify tag matches app version
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME -replace '^[vV]', ''
+          $ver = (python -c "from strictor import __version__; print(__version__)").Trim()
+          if ($tag -ne $ver) {
+            throw "Tag $env:GITHUB_REF_NAME does not match strictor/__init__.py version $ver. Bump __version__ before tagging."
+          }
+          Write-Host "Version $ver matches tag $env:GITHUB_REF_NAME"
+
       - name: Run tests
         run: pytest -q
 
-      - name: Build single-file strictor.exe
-        run: python -m PyInstaller --noconfirm --clean --onefile --console --name strictor --add-data "assets;assets" strictor_entry.py
+      - name: Build single-file Strictor.exe
+        run: python -m PyInstaller --noconfirm --clean strictor.spec
 
       - name: Generate SHA256SUMS.txt
         shell: pwsh
         run: |
-          $hash = (Get-FileHash dist\strictor.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  strictor.exe" | Out-File -Encoding ascii dist\SHA256SUMS.txt
+          $hash = (Get-FileHash dist\Strictor.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  Strictor.exe" | Out-File -Encoding ascii dist\SHA256SUMS.txt
           Get-Content dist\SHA256SUMS.txt
 
       - name: Sign checksums (optional Ed25519)
@@ -50,5 +60,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: Strictor ${{ github.ref_name }}
           generate_release_notes: true
+          draft: false
+          prerelease: false
           files: dist/*

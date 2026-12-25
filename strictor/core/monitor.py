@@ -15,12 +15,15 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from .classifier import Verdict, classify_screen, trusted_verdict
-from .config import LEISURE_CATEGORIES
+from .categories import category_label, is_leisure, policy_categories
+from .classifier import Verdict, classify_media, classify_screen, trusted_verdict
 from .deepseek import DeepSeekError
+from ..media_win import MediaPlaybackInfo, app_id_matches_process, close_media_detector, get_playing_media, pause_media
 from .policy import Decision, evaluate_decision
+from .trusted import process_key, trusted_keys
 from ..runtime_win import (
     BROWSER_PROCESSES,
+    WindowInfo,
     capture_for_window,
     get_foreground_window,
     get_idle_seconds,
@@ -49,6 +52,63 @@ def _is_terminal_process(process: str) -> bool:
     return (process or "").strip().lower() in TERMINAL_PROCESSES
 
 
+# Title prefix of the Strictor Desktop window (strictor/gui).  The GUI runs in
+# its own process, so it cannot be recognised by pid like the agent's own Tk
+# overlay.  Only python/Strictor processes with this prefix are treated as own UI.
+DESKTOP_UI_TITLE_PREFIX = "Strictor \u2014 "
+
+# Transient Windows shell surfaces (Alt+Tab task switcher, Quick Settings and
+# other shell flyouts) are not user activity.  They are recognised by localized
+# window title, process and window class, and are ignored by the monitor so they
+# never overwrite the last real check result or appear in UI lists.
+TASK_SWITCH_TITLES = frozenset({
+    "task switching", "task view", "\u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0437\u0430\u0434\u0430\u0447", "\u043f\u0440\u0435\u0434\u0441\u0442\u0430\u0432\u043b\u0435\u043d\u0438\u0435 \u0437\u0430\u0434\u0430\u0447",
+})
+QUICK_SETTINGS_TITLES = frozenset({
+    "quick settings", "\u0431\u044b\u0441\u0442\u0440\u044b\u0435 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438",
+})
+TASK_SWITCH_CLASSES = frozenset({
+    "xamlexplorerhostislandwindow", "taskswitcherwnd", "multitaskingviewframe",
+    "tasklistthumbnailwnd",
+})
+SHELL_FLYOUT_PROCESSES = frozenset({"shellhost", "shellexperiencehost"})
+SHELL_FLYOUT_CLASSES = frozenset({
+    "windows.ui.core.corewindow", "windows.ui.composition.desktopwindowcontentbridge",
+})
+
+
+def _is_own_desktop_window(win: Any) -> bool:
+    proc = process_key(str(getattr(win, "process", "") or ""))
+    if proc == "strictor":
+        return True
+    if proc in ("python", "pythonw"):
+        title = normalize_title(str(getattr(win, "title", "") or "")).lower()
+        return title.startswith(DESKTOP_UI_TITLE_PREFIX.lower())
+    return False
+
+
+def _is_windows_shell_overlay(win: Any) -> bool:
+    """True for the Alt+Tab/Task View switcher and Quick Settings shell flyouts."""
+    proc = process_key(str(getattr(win, "process", "") or ""))
+    title = normalize_title(str(getattr(win, "title", "") or "")).lower()
+    cls = str(getattr(win, "class_name", "") or "").strip().lower()
+    if title in TASK_SWITCH_TITLES or title in QUICK_SETTINGS_TITLES:
+        return True
+    if proc == "explorer" and cls in TASK_SWITCH_CLASSES:
+        return True
+    # ShellHost hosts Windows 11 Quick Settings / notification flyouts; those
+    # windows may carry a localized or empty title, so match the host as well.
+    if proc == "shellhost":
+        return True
+    if proc in SHELL_FLYOUT_PROCESSES and cls in SHELL_FLYOUT_CLASSES:
+        return True
+    return False
+
+
+def _is_ignored_window(win: Any) -> bool:
+    return _is_own_desktop_window(win) or _is_windows_shell_overlay(win)
+
+
 def _is_meaningful_status(snap: dict[str, Any]) -> bool:
     """A real allow/block verdict about a non-terminal foreground window."""
     if snap.get("state") not in ("monitoring", "blocked"):
@@ -68,17 +128,19 @@ class CacheEntry:
     ttl: float
 
 
-def compute_ttl(verdict: Verdict, process: str, cfg: dict[str, Any]) -> float:
+def compute_ttl(verdict: Verdict, process: str, cfg: dict[str, Any], policy: dict[str, Any] | None = None) -> float:
     mon = cfg["monitor"]
     cat = verdict.category
     proc = (process or "").lower()
-    if cat in LEISURE_CATEGORIES and verdict.confidence < LEISURE_BORDERLINE_CONFIDENCE:
+    leisure = is_leisure(policy or {"categories": None}, cat)
+    if leisure and verdict.confidence < LEISURE_BORDERLINE_CONFIDENCE:
         # A barely-confident blocking verdict (often a loading page or generic title)
         # must be re-checked soon instead of sticking in the cache for the full leisure TTL.
         return float(mon["cache_ttl_browser_seconds"])
     if cat == "gaming":
         return float(mon["cache_ttl_gaming_seconds"])
-    if cat == "entertainment":
+    if leisure:
+        # entertainment, music and user-created controlled categories share the leisure TTL
         return float(mon["cache_ttl_entertainment_seconds"])
     if proc in VOLATILE_PROCESSES:
         return float(mon["cache_ttl_browser_seconds"])
@@ -87,8 +149,8 @@ def compute_ttl(verdict: Verdict, process: str, cfg: dict[str, Any]) -> float:
     return float(mon["cache_ttl_neutral_seconds"])
 
 
-def _is_blocking_verdict(v: Verdict) -> bool:
-    return v.category in LEISURE_CATEGORIES and v.confidence >= 0.6
+def _is_blocking_verdict(v: Verdict, policy: dict[str, Any] | None = None) -> bool:
+    return is_leisure(policy or {"categories": None}, v.category) and v.confidence >= 0.6
 
 
 class Monitor(threading.Thread):
@@ -106,6 +168,9 @@ class Monitor(threading.Thread):
         foreground_fn: Callable[[], Any] | None = None,
         idle_fn: Callable[[], float] | None = None,
         locked_fn: Callable[[], bool] | None = None,
+        media_fn: Callable[[], list[Any]] | None = None,
+        classify_media_fn: Callable[[Any, dict[str, Any], float], Verdict] | None = None,
+        pause_media_fn: Callable[[Any], Any] | None = None,
         clock: Callable[[], float] = time.time,
         overlay_active: threading.Event | None = None,
     ):
@@ -121,6 +186,10 @@ class Monitor(threading.Thread):
         self._foreground_fn = foreground_fn or get_foreground_window
         self._idle_fn = idle_fn or get_idle_seconds
         self._locked_fn = locked_fn or is_session_locked
+        self._owns_media_fn = media_fn is None
+        self._media_fn = media_fn or get_playing_media
+        self._classify_media_fn = classify_media_fn
+        self._pause_media_fn = pause_media_fn or pause_media
         self._clock = clock
         self.overlay_active = overlay_active or threading.Event()
         self.stop_event = threading.Event()
@@ -136,15 +205,19 @@ class Monitor(threading.Thread):
         }
         self._last_non_terminal_status: dict[str, Any] | None = None
         self._cache: OrderedDict[tuple[str, str], CacheEntry] = OrderedDict()
+        self._categories_sig: str | None = None
         self._load_cache()
         self._last_key: tuple[str, str] | None = None
         self._last_tick: float | None = None
         self._last_block_key: tuple[str, str] | None = None
         self._grace_key: tuple[str, str] | None = None
         self._grace_until: float = 0.0
-        self._session_cat: str | None = None
-        self._session_start: float | None = None
-        self._last_leisure_ts: float | None = None
+        self._session_starts: dict[str, float] = {}
+        self._last_leisure_ts: dict[str, float] = {}
+        self._foreground_accrued_cat: str | None = None
+        self._media_last_tick: dict[tuple[str, str], float] = {}
+        self._blocked_media: list[Any] = []
+        self._last_pause_at: dict[str, float] = {}
         self._proc_cache: dict[int, Any] = {}
 
         self._outage_started: float | None = None
@@ -229,13 +302,21 @@ class Monitor(threading.Thread):
     def _reset_session(self) -> None:
         self._last_key = None
         self._last_tick = None
-        self._session_cat = None
-        self._session_start = None
+        self._foreground_accrued_cat = None
+        self._session_starts.clear()
+        self._last_leisure_ts.clear()
+        self._media_last_tick.clear()
+
+    def _session_elapsed(self, cat: str, now: float) -> float:
+        started = self._session_starts.get(cat)
+        return max(0.0, now - started) if started is not None else 0.0
 
     # ------------------------------------------------------------ public API
     def overlay_closed(self, action: str = "dismiss") -> None:
         """Called by the UI/agent after an overlay was dismissed. action: kill | minimize | dismiss."""
         self._reset_session()
+        self._blocked_media.clear()
+        self._last_pause_at.clear()
         self.overlay_active.clear()
         now = self._clock()
         if action == "minimize" and self._last_block_key is not None:
@@ -323,7 +404,7 @@ class Monitor(threading.Thread):
                 max_width=int(cfg["vision"]["screenshot_max_width"]),
                 quality=int(cfg["vision"]["screenshot_jpeg_quality"]),
             )
-            ttl = compute_ttl(verdict, win.process, cfg)
+            ttl = compute_ttl(verdict, win.process, cfg, policy)
             self._cache_put(key, verdict, ttl, now)
             self._api_success()
             return verdict, "api", False
@@ -340,11 +421,138 @@ class Monitor(threading.Thread):
                 )
             return None, "offline", True
 
+    # -------------------------------------------------------------- media helpers
+    @staticmethod
+    def _media_get(media: Any, name: str, default: Any = "") -> Any:
+        if isinstance(media, dict):
+            return media.get(name, default)
+        return getattr(media, name, default)
+
+    def _media_process(self, media: Any) -> str:
+        return str(self._media_get(media, "process", "") or self._media_get(media, "display_name", "") or "")
+
+    def _media_title(self, media: Any) -> str:
+        if isinstance(media, dict):
+            return str(media.get("display_title") or "").strip()
+        getter = getattr(media, "display_title", None)
+        if getter is not None:
+            return str(getter)
+        title = str(self._media_get(media, "title", "") or "").strip()
+        artist = str(self._media_get(media, "artist", "") or "").strip()
+        if title and artist:
+            return f"{artist} — {title}"
+        return title or artist or str(self._media_get(media, "app_id", "") or "")
+
+    def _media_cache_key(self, media: Any) -> tuple[str, str]:
+        proc = self._media_process(media).strip().lower()
+        title = normalize_title(str(self._media_get(media, "title", "") or ""))
+        artist = normalize_title(str(self._media_get(media, "artist", "") or ""))
+        app_id = str(self._media_get(media, "app_id", "") or "")
+        suffix = normalize_title(title + "\x1f" + artist) or normalize_title(app_id) or "playing"
+        return ("@media:" + (proc or app_id.lower()), suffix)
+
+    def _media_as_window(self, media: Any) -> WindowInfo:
+        return WindowInfo(
+            hwnd=int(self._media_get(media, "hwnd", 0) or 0),
+            pid=int(self._media_get(media, "pid", 0) or 0),
+            process=self._media_process(media),
+            title=self._media_title(media),
+            class_name="media",
+        )
+
+    @staticmethod
+    def _media_matches_process(media: Any, process: str) -> bool:
+        proc = str(getattr(media, "process", media.get("process", "") if isinstance(media, dict) else "") or "")
+        app_id = str(getattr(media, "app_id", media.get("app_id", "") if isinstance(media, dict) else "") or "")
+        if proc and process_key(proc) == process_key(process):
+            return True
+        if app_id and process and app_id_matches_process(app_id, process):
+            return True
+        return False
+
+    def _media_matches_blocked(self, media: Any, blocked: Any) -> bool:
+        aid_a = str(getattr(media, "app_id", media.get("app_id", "") if isinstance(media, dict) else "") or "")
+        aid_b = str(getattr(blocked, "app_id", blocked.get("app_id", "") if isinstance(blocked, dict) else "") or "")
+        if aid_a and aid_b and aid_a == aid_b:
+            return True
+        proc_a = self._media_process(media)
+        proc_b = self._media_process(blocked)
+        return bool(proc_a and proc_b and process_key(proc_a) == process_key(proc_b))
+
+    def _active_media(self) -> list[Any]:
+        try:
+            return list(self._media_fn() or [])
+        except Exception:  # noqa: BLE001
+            log.debug("media provider failed", exc_info=True)
+            return []
+
+    def _pause_media(self, media: Any) -> bool:
+        try:
+            result = self._pause_media_fn(media)
+            return True if result is None else bool(result)
+        except Exception:  # noqa: BLE001
+            log.debug("pause media failed", exc_info=True)
+            return False
+
+    def _enforce_media_during_overlay(self, now: float) -> None:
+        """Keep blocked playback paused even if it is resumed while the overlay is visible."""
+        if not self._blocked_media:
+            return
+        for info in self._active_media():
+            if not any(self._media_matches_blocked(info, b) for b in self._blocked_media):
+                continue
+            key = str(self._media_cache_key(info))
+            if now - self._last_pause_at.get(key, -1e9) < 1.0:
+                continue
+            self._last_pause_at[key] = now
+            self._pause_media(info)
+
+    def _resolve_media_ai(self, cfg: dict[str, Any], policy: dict[str, Any], media: Any, key: tuple[str, str],
+                          entry: CacheEntry | None, now: float) -> tuple[Verdict | None, str, bool]:
+        grace = self._outage_started is not None and (now - self._outage_started) < float(cfg["fail_closed"]["grace_seconds"])
+
+        def from_entry(source: str) -> tuple[Verdict, str, bool]:
+            assert entry is not None
+            v = copy.deepcopy(entry.verdict)
+            v.source = source
+            return v, source, False
+
+        if now < self._api_backoff_until:
+            if grace and entry is not None:
+                return from_entry("stale")
+            if grace:
+                return Verdict("neutral", "", 0.0, "", source="unverified", ts=now), "unverified", False
+            return None, "offline", True
+
+        try:
+            if self._classify_media_fn is not None:
+                verdict = self._classify_media_fn(media, policy, now)
+            else:
+                verdict = classify_media(
+                    self.client, media, policy, now,
+                    max_tokens=int(cfg["api"]["classifier_max_tokens"]),
+                )
+            proc = self._media_process(media)
+            ttl = compute_ttl(verdict, proc, cfg, policy)
+            self._cache_put(key, verdict, ttl, now)
+            self._api_success()
+            return verdict, "api", False
+        except Exception as exc:  # noqa: BLE001
+            msg = exc.message if isinstance(exc, DeepSeekError) else f"classification error: {exc}"
+            self._api_failure(cfg, msg, now)
+            grace = (now - (self._outage_started if self._outage_started is not None else now)) < float(cfg["fail_closed"]["grace_seconds"])
+            if grace and entry is not None:
+                return from_entry("stale")
+            if grace:
+                return Verdict("neutral", "", 0.0, "", source="unverified", ts=now), "unverified", False
+            return None, "offline", True
+
     def _tick(self) -> None:
+        now = self._clock()
         if self.overlay_active.is_set():
+            self._enforce_media_during_overlay(now)
             self._last_tick = None
             return
-        now = self._clock()
         try:
             st = self.store.refresh_if_changed()
         except Exception as exc:  # noqa: BLE001
@@ -355,7 +563,24 @@ class Monitor(threading.Thread):
             return
         cfg, policy = st.config, st.policy
         self._poll_interval = float(cfg["monitor"]["poll_interval_seconds"])
+        cats_sig = repr([(c.get("id"), c.get("name"), c.get("kind")) for c in policy_categories(policy)])
+        if self._categories_sig is not None and cats_sig != self._categories_sig:
+            # Categories changed: cached verdicts may use removed/renamed categories,
+            # so re-classify fresh against the new list.
+            self._cache.clear()
+            self._last_tick = None
+            self._reset_session()
+            self._persist_cache()
+        self._categories_sig = cats_sig
 
+        self._foreground_accrued_cat = None
+        self._tick_foreground(now, cfg, policy)
+        # Playing media is classified and accounted independently of the foreground
+        # window: even when the foreground app is trusted, Strictor itself, idle or
+        # locked, background music/video keeps counting and is blocked by the same policy.
+        self._tick_media(now, cfg, policy)
+
+    def _tick_foreground(self, now: float, cfg: dict[str, Any], policy: dict[str, Any]) -> None:
         win = self._foreground_fn()
         if win is None:
             self._last_tick = None
@@ -365,13 +590,12 @@ class Monitor(threading.Thread):
                 idle_seconds=None,
             )
             return
-        if win.pid == os.getpid():
+        if win.pid == os.getpid() or _is_ignored_window(win):
+            # Strictor's own windows, the Windows task switcher and Quick Settings
+            # are transparent to the monitor: keep the previous real check result
+            # instead of showing these windows as the last check.
+            self._last_key = None
             self._last_tick = None
-            self._set_status(
-                state="own_ui", detail_code=None, process=win.process, title=win.title, activity="",
-                category="neutral", decision="allow", reason_code="own_ui", reason_params={},
-                source="local", confidence=1.0, remaining_seconds=None, metrics=None, idle_seconds=None,
-            )
             return
         if self._locked_fn() or (win.process or "").lower() in ("lockapp.exe", "logonui.exe"):
             self._last_tick = None
@@ -427,9 +651,10 @@ class Monitor(threading.Thread):
             )
             return
 
-        # Trusted local work apps never hit the API.
-        trusted = {p.lower() for p in cfg["monitor"].get("trusted_processes", [])}
-        if proc_l in trusted:
+        # Trusted local work/Windows apps never hit the API.  Names match
+        # case-insensitively and ignore the optional ".exe" suffix.
+        trusted = trusted_keys(cfg["monitor"].get("trusted_processes", []))
+        if process_key(proc_l) in trusted:
             verdict = trusted_verdict(win.process, now)
             source = "trusted"
         else:
@@ -457,36 +682,36 @@ class Monitor(threading.Thread):
                         reason_params=decision.params, remaining_seconds=None, metrics=None,
                         idle_seconds=None, recheck_seconds=None,
                     )
-                    self._trigger_block(decision, win, v, key, now, offline=True)
+                    self._trigger_block(decision, win, v, key, now, offline=True, policy=policy)
                     return
 
         assert verdict is not None
         cat = verdict.category
-        session_elapsed = 0.0
-        if self._session_cat == cat and self._session_start is not None:
-            session_elapsed = max(0.0, now - self._session_start)
-        decision = evaluate_decision(cfg, policy, verdict, now, self.usage, session_elapsed, self._session_cat)
+        session_elapsed = self._session_elapsed(cat, now)
+        decision = evaluate_decision(cfg, policy, verdict, now, self.usage, session_elapsed, cat)
         accruing = False
 
-        if cat in LEISURE_CATEGORIES and decision.reason_code != "low_confidence":
+        if is_leisure(policy, cat) and decision.reason_code != "low_confidence":
+            gap = float(cfg["monitor"].get("session_gap_seconds", SESSION_GAP_DEFAULT))
             if decision.allow:
                 dt = 0.0
                 if self._last_key == key and self._last_tick is not None:
                     dt = min(max(0.0, now - self._last_tick), 2.5)
                 if dt > 0:
                     self.usage.add_usage(cat, dt, now)
-                    gap = float(cfg["monitor"].get("session_gap_seconds", SESSION_GAP_DEFAULT))
-                    if self._session_cat != cat or self._last_leisure_ts is None or (now - self._last_leisure_ts) > gap:
-                        self._session_cat = cat
-                        self._session_start = now
-                    self._last_leisure_ts = now
-                    session_elapsed = max(0.0, now - (self._session_start or now))
-                    decision = evaluate_decision(cfg, policy, verdict, now, self.usage, session_elapsed, self._session_cat)
-                elif self._session_cat != cat or self._last_leisure_ts is None or (now - self._last_leisure_ts) > float(cfg["monitor"].get("session_gap_seconds", SESSION_GAP_DEFAULT)):
-                    self._session_cat = cat
-                    self._session_start = now
-                    self._last_leisure_ts = now
-                    decision = evaluate_decision(cfg, policy, verdict, now, self.usage, 0.0, self._session_cat)
+                    self._foreground_accrued_cat = cat
+                    last = self._last_leisure_ts.get(cat)
+                    if last is None or (now - last) > gap:
+                        self._session_starts[cat] = now
+                    self._last_leisure_ts[cat] = now
+                    session_elapsed = self._session_elapsed(cat, now)
+                    decision = evaluate_decision(cfg, policy, verdict, now, self.usage, session_elapsed, cat)
+                else:
+                    last = self._last_leisure_ts.get(cat)
+                    if last is None or (now - last) > gap:
+                        self._session_starts[cat] = now
+                        self._last_leisure_ts[cat] = now
+                        decision = evaluate_decision(cfg, policy, verdict, now, self.usage, 0.0, cat)
                 accruing = decision.allow
             if not decision.allow:
                 self._reset_session()
@@ -498,7 +723,7 @@ class Monitor(threading.Thread):
                     remaining_seconds=decision.remaining_seconds, metrics=None, idle_seconds=None,
                     recheck_seconds=None,
                 )
-                self._trigger_block(decision, win, verdict, key, now, offline=False)
+                self._trigger_block(decision, win, verdict, key, now, offline=False, policy=policy)
                 return
 
         if not accruing:
@@ -514,11 +739,135 @@ class Monitor(threading.Thread):
             remaining_seconds=decision.remaining_seconds, metrics=None, idle_seconds=None, recheck_seconds=None,
         )
 
-    def _trigger_block(self, decision: Decision, win: Any, verdict: Verdict, key: tuple[str, str], now: float, *, offline: bool) -> None:
+    def _tick_media(self, now: float, cfg: dict[str, Any], policy: dict[str, Any]) -> None:
+        active = self._active_media()
+        valid: list[Any] = []
+        for media in active:
+            proc = self._media_process(media)
+            try:
+                pid = int(self._media_get(media, "pid", 0) or 0)
+            except (TypeError, ValueError):
+                pid = 0
+            if pid == os.getpid() or process_key(proc) == "strictor":
+                continue
+            valid.append(media)
+        if not valid:
+            self._media_last_tick.clear()
+            return
+        active_pairs = [(media, self._media_cache_key(media)) for media in valid]
+        active_keys = {mkey for _media, mkey in active_pairs}
+        for old_key in list(self._media_last_tick):
+            if old_key not in active_keys:
+                self._media_last_tick.pop(old_key, None)
+        handled: set[str] = set()
+        if self._foreground_accrued_cat:
+            handled.add(self._foreground_accrued_cat)
+        seen_keys: set[tuple[str, str]] = set()
+        for media, mkey in active_pairs:
+            if mkey in seen_keys:
+                continue
+            seen_keys.add(mkey)
+            entry = self._cache.get(mkey)
+            if entry is not None:
+                self._cache.move_to_end(mkey)
+            if entry is not None and entry.expires_at > now:
+                verdict = copy.deepcopy(entry.verdict)
+                verdict.source = "cache"
+                source = "cache"
+            else:
+                verdict, source, offline = self._resolve_media_ai(cfg, policy, media, mkey, entry, now)
+                if offline or verdict is None:
+                    self._reset_session()
+                    outage_min = int(max(0.0, now - (self._outage_started or now)) // 60)
+                    decision = Decision(
+                        False, "offline_lock", "offline",
+                        params={"outage_minutes": outage_min, "error": self._last_error or ""},
+                    )
+                    v = Verdict("offline", "", 0.0, self._last_error or "", source="offline", ts=now)
+                    win = self._media_as_window(media)
+                    self._set_status(
+                        state="blocked", detail_code=None, process=win.process, title=win.title,
+                        activity=v.activity, category="offline", confidence=0.0, verdict_reason=v.reason,
+                        source="offline", decision="block", reason_code="offline_lock",
+                        reason_params=decision.params, remaining_seconds=None, metrics=None,
+                        idle_seconds=None, recheck_seconds=None,
+                    )
+                    self._trigger_block(decision, win, v, mkey, now, offline=True, policy=policy, media=media)
+                    return
+
+            assert verdict is not None
+            cat = verdict.category
+            win = self._media_as_window(media)
+            session_elapsed = self._session_elapsed(cat, now)
+            decision = evaluate_decision(cfg, policy, verdict, now, self.usage, session_elapsed, cat)
+            gap = float(cfg["monitor"].get("session_gap_seconds", SESSION_GAP_DEFAULT))
+            if is_leisure(policy, cat) and decision.reason_code != "low_confidence":
+                if decision.allow:
+                    if cat not in handled:
+                        last_seen = self._media_last_tick.get(mkey)
+                        dt = min(max(0.0, now - last_seen), 2.5) if last_seen is not None else 0.0
+                        if dt > 0:
+                            self.usage.add_usage(cat, dt, now)
+                            handled.add(cat)
+                            prev = self._last_leisure_ts.get(cat)
+                            if prev is None or (now - prev) > gap:
+                                self._session_starts[cat] = now
+                            self._last_leisure_ts[cat] = now
+                            se = self._session_elapsed(cat, now)
+                            decision = evaluate_decision(cfg, policy, verdict, now, self.usage, se, cat)
+                        else:
+                            prev = self._last_leisure_ts.get(cat)
+                            if prev is None or (now - prev) > gap:
+                                self._session_starts[cat] = now
+                                self._last_leisure_ts[cat] = now
+                                decision = evaluate_decision(cfg, policy, verdict, now, self.usage, 0.0, cat)
+                    # Remember the tick even when the foreground already accrued this category,
+                    # so leaving the foreground continues accumulating playback seamlessly.
+                    self._media_last_tick[mkey] = now
+                if not decision.allow:
+                    self._reset_session()
+                    self._set_status(
+                        state="blocked", detail_code=None, process=win.process, title=win.title,
+                        activity=verdict.activity, category=cat, confidence=verdict.confidence,
+                        verdict_reason=verdict.reason, source=source, decision="block",
+                        reason_code=decision.reason_code, reason_params=decision.params,
+                        remaining_seconds=decision.remaining_seconds, metrics=None, idle_seconds=None,
+                        recheck_seconds=None,
+                    )
+                    self._trigger_block(decision, win, verdict, mkey, now, offline=False, policy=policy, media=media)
+                    return
+            self._set_status(
+                state="monitoring", detail_code=None, process=win.process, title=win.title,
+                activity=verdict.activity, category=cat, confidence=verdict.confidence,
+                verdict_reason=verdict.reason, source=source, decision="allow" if decision.allow else "block",
+                reason_code=decision.reason_code, reason_params=decision.params,
+                remaining_seconds=decision.remaining_seconds, metrics=None, idle_seconds=None, recheck_seconds=None,
+            )
+
+    def _trigger_block(self, decision: Decision, win: Any, verdict: Verdict, key: tuple[str, str], now: float, *, offline: bool,
+                       policy: dict[str, Any] | None = None, media: Any = None) -> None:
         if self.stop_event.is_set():
             return
         self._last_block_key = key
-        minimize_window(win.hwnd)
+        self._blocked_media = []
+        is_media = media is not None
+        if is_media:
+            # Stop playback immediately; do not minimize the foreground app for a
+            # background-media violation.  The app keeps running, only its playback pauses.
+            self._pause_media(media)
+            self._blocked_media.append(media)
+            self._last_pause_at[str(self._media_cache_key(media))] = now
+        else:
+            minimize_window(win.hwnd)
+            # If the blocked app itself is playing music/video in the background, pause that too.
+            for info in self._active_media():
+                if not self._media_matches_process(info, win.process):
+                    continue
+                if any(self._media_matches_blocked(info, b) for b in self._blocked_media):
+                    continue
+                self._pause_media(info)
+                self._blocked_media.append(info)
+                self._last_pause_at[str(self._media_cache_key(info))] = now
         self.overlay_active.set()
         try:
             self.usage.log_event(
@@ -531,9 +880,16 @@ class Monitor(threading.Thread):
             "decision": decision.to_dict(),
             "window": {"hwnd": win.hwnd, "pid": win.pid, "process": win.process, "title": win.title},
             "verdict": verdict.to_dict(),
+            "category_label": category_label(policy or {"categories": None}, verdict.category, ""),
             "ts": now,
             "offline": bool(offline),
         }
+        if is_media:
+            req["background_media"] = True
+            if hasattr(media, "to_dict"):
+                req["media"] = media.to_dict()
+            elif isinstance(media, dict):
+                req["media"] = dict(media)
         try:
             self.on_block(req)
         except Exception:  # noqa: BLE001
@@ -552,4 +908,6 @@ class Monitor(threading.Thread):
             elapsed = self._clock() - started
             self.stop_event.wait(max(0.05, self._poll_interval - elapsed))
         self._persist_cache()
+        if self._owns_media_fn:
+            close_media_detector()
         log.info("Monitor stopped")

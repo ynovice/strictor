@@ -1,13 +1,10 @@
-"""Self-update from GitHub Releases (`strictor update`)."""
-
+"""GitHub Releases lookup, verified download and staging for desktop updates."""
 from __future__ import annotations
 
 import hashlib
 import json
 import os
 import re
-import shutil
-import sys
 import tempfile
 import time
 import urllib.error
@@ -16,16 +13,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import __version__
-from .confirm import quote_confirm_local
-from .core import load_state_snapshot
-from .installer import apply_exe_update, default_install_dir, default_prod_data_dir
-from .sysops import run_as_admin
 
 # Optional Ed25519 public key (32 bytes hex) embedded at build time. When set,
 # SHA256SUMS.txt must have a valid detached signature asset SHA256SUMS.txt.sig.
 RELEASE_PUBLIC_KEY_HEX = ""
 
 USER_AGENT = "Strictor-Updater/1.0"
+DOWNLOAD_CHUNK = 1024 * 1024
 
 
 class UpdateError(Exception):
@@ -47,10 +41,15 @@ def is_newer(latest: str, current: str = __version__) -> bool:
     return tuple(a) > tuple(b)
 
 
+def _request(url: str, *, accept: str | None = None, timeout: float = 25.0) -> urllib.request.Request:
+    headers = {"User-Agent": USER_AGENT}
+    headers["Accept"] = accept or "application/vnd.github+json"
+    return urllib.request.Request(url, headers=headers)
+
+
 def _http_get(url: str, timeout: float = 25.0) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(_request(url, timeout=timeout), timeout=timeout) as resp:
             return resp.read()
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
@@ -58,6 +57,8 @@ def _http_get(url: str, timeout: float = 25.0) -> bytes:
         if exc.code == 403:
             raise UpdateError("GitHub API ограничил запросы (HTTP 403). Попробуйте позже.") from exc
         raise UpdateError(f"GitHub вернул ошибку HTTP {exc.code}.") from exc
+    except UpdateError:
+        raise
     except Exception as exc:  # noqa: BLE001
         raise UpdateError(f"Нет соединения с GitHub: {exc}") from exc
 
@@ -74,6 +75,10 @@ def fetch_latest_release(repo: str, *, api_base: str = "https://api.github.com",
     if not isinstance(data, dict) or "tag_name" not in data:
         raise UpdateError("В ответе GitHub нет данных о релизе.")
     return data
+
+
+def release_version(release: dict[str, Any]) -> str:
+    return str(release.get("tag_name") or release.get("name") or "").strip().lstrip("vV")
 
 
 def parse_checksums(text: str) -> dict[str, str]:
@@ -94,7 +99,7 @@ def verify_ed25519(data: bytes, signature: bytes, public_key_hex: str) -> bool:
         key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_key_hex.strip()))
         key.verify(signature, data)
         return True
-    except Exception:
+    except Exception:  # noqa: BLE001
         return False
 
 
@@ -108,106 +113,128 @@ def pick_assets(release: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[st
     return exe, sums, sig
 
 
-def run_update_cli(
-    data_dir: Path,
-    *,
-    check_only: bool = False,
-    input_fn: Callable[[str], str] = input,
-    print_fn: Callable[[str], None] = print,
-    api_base: str = "https://api.github.com",
-) -> int:
-    try:
-        cfg = load_state_snapshot(data_dir).config
-    except Exception as exc:  # noqa: BLE001
-        if getattr(exc, "code", None) == "not_configured":
-            print_fn("Strictor не настроен. Сначала выполните strictor install / setup.")
-        else:
-            print_fn(f"Ошибка конфигурации: {exc}")
-        return 1
-    repo = cfg.get("updates", {}).get("repo", "")
-    print_fn(f"Проверка обновлений GitHub ({repo})...")
-    try:
-        rel = fetch_latest_release(repo, api_base=api_base)
-    except UpdateError as exc:
-        print_fn(f"Не удалось проверить обновления: {exc}")
-        print_fn("Установленная версия не изменена.")
-        return 1
-    tag = str(rel.get("tag_name") or "")
-    try:
-        latest = tag.lstrip("vV")
-        parse_version(latest)
-    except UpdateError as exc:
-        print_fn(str(exc))
-        return 1
-    print_fn(f"Установлена версия: {__version__}")
-    if not is_newer(latest, __version__):
-        print_fn(f"Установлена последняя версия {__version__}. Обновление не требуется.")
-        return 0
-    published = str(rel.get("published_at") or "")[:10]
-    body = (str(rel.get("body") or "").strip() or "(описание не указано)")
-    if len(body) > 1800:
-        body = body[:1800].rstrip() + "…"
-    exe_asset, sums_asset, sig_asset = pick_assets(rel)
-    print_fn(f"Доступна новая версия: {latest}" + (f" ({published})" if published else ""))
-    print_fn("")
-    print_fn("Что нового:")
-    for line in body.splitlines():
-        print_fn("  " + line)
-    print_fn("")
-    if exe_asset is None or sums_asset is None:
-        print_fn("В релизе отсутствуют необходимые файлы (strictor.exe / SHA256SUMS.txt).")
-        return 1
-    if RELEASE_PUBLIC_KEY_HEX and sig_asset is None:
-        print_fn("В релизе отсутствует подпись SHA256SUMS.txt.sig, а в программе задан публичный ключ. Обновление отклонено.")
-        return 1
-    print_fn(f"Файл: {exe_asset.get('name')} ({int(exe_asset.get('size') or 0) / 1048576.0:.1f} МБ)")
-    if check_only:
-        return 0
-    if not quote_confirm_local("Для установки обновления перепечатайте цитату:", cfg, input_fn=input_fn, print_fn=print_fn):
-        print_fn("Обновление отменено. Установленная версия не изменена.")
-        return 1
-    tmp_dir = Path(tempfile.gettempdir()) / f"strictor-update-{os.getpid()}"
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        print_fn("Скачивание SHA256SUMS.txt...")
-        sums_bytes = _http_get(str(sums_asset["browser_download_url"]))
-        if RELEASE_PUBLIC_KEY_HEX:
-            sig_bytes = _http_get(str(sig_asset["browser_download_url"]))
-            if not verify_ed25519(sums_bytes, sig_bytes, RELEASE_PUBLIC_KEY_HEX):
-                print_fn("Проверка подписи релиза НЕ ПРОЙДЕНА. Обновление отклонено.")
-                return 1
-            print_fn("Проверка подписи релиза... OK")
-        checks = parse_checksums(sums_bytes.decode("utf-8", "replace"))
-        asset_name = str(exe_asset["name"])
-        expected = checks.get(asset_name.lower()) or checks.get("strictor.exe")
-        if not expected:
-            print_fn("В SHA256SUMS.txt нет хэша для strictor.exe. Обновление отклонено.")
-            return 1
-        print_fn(f"Скачивание {asset_name}...")
-        exe_bytes = _http_get(str(exe_asset["browser_download_url"]), timeout=120.0)
-        actual = hashlib.sha256(exe_bytes).hexdigest()
-        if actual.lower() != expected.lower():
-            print_fn("Проверка SHA-256 НЕ ПРОЙДЕНА. Обновление отклонено.")
-            return 1
-        print_fn("Проверка SHA-256... OK")
-        downloaded = tmp_dir / "strictor.exe"
-        downloaded.write_bytes(exe_bytes)
-    except UpdateError as exc:
-        print_fn(f"Ошибка загрузки: {exc}")
-        print_fn("Установленная версия не изменена.")
-        return 1
+def _asset_url(asset: dict[str, Any]) -> str:
+    return str(asset.get("browser_download_url") or asset.get("url") or "").strip()
 
-    if not getattr(sys, "frozen", False):
-        print_fn("Автоустановка доступна только в exe-сборке. Скачанный файл проверен и сохранён:")
-        print_fn(f"  {downloaded}")
-        print_fn("Запустите его вручную: strictor.exe install")
-        return 0
-    print_fn("Запрашиваю права администратора (UAC) и запускаю установщик обновления...")
-    data_arg = data_dir if data_dir else default_prod_data_dir()
-    inst_arg = default_install_dir()
-    params = f'--data-dir "{data_arg}" _apply-update --install-dir "{inst_arg}" --elevated'
-    if not run_as_admin(str(downloaded), params):
-        print_fn("Повышение прав отклонено. Обновление отменено, установленная версия не изменена.")
-        return 1
-    print_fn("Установщик обновления запущен в отдельном окне. Дождитесь завершения и проверьте: strictor --version")
-    return 0
+
+def _download_file(url: str, dest: Path, *, timeout: float = 120.0,
+                   progress: Callable[[int, int | None], None] | None = None) -> int:
+    if not url:
+        raise UpdateError("В релизе нет ссылки на файл обновления.")
+    try:
+        req = _request(url, accept="application/octet-stream", timeout=timeout)
+        with urllib.request.urlopen(req, timeout=timeout) as resp, dest.open("wb") as fh:
+            total_raw = resp.headers.get("Content-Length") if resp.headers else None
+            total = int(total_raw) if total_raw and str(total_raw).isdigit() else None
+            written = 0
+            while True:
+                chunk = resp.read(DOWNLOAD_CHUNK)
+                if not chunk:
+                    break
+                fh.write(chunk)
+                written += len(chunk)
+                if progress is not None:
+                    progress(written, total)
+        return written
+    except UpdateError:
+        raise
+    except urllib.error.HTTPError as exc:
+        raise UpdateError(f"Не удалось скачать обновление (HTTP {exc.code}).") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise UpdateError(f"Не удалось скачать обновление: {exc}") from exc
+
+
+def download_release_exe(
+    repo: str,
+    release: dict[str, Any],
+    *,
+    dest_dir: str | os.PathLike[str] | None = None,
+    timeout: float = 120.0,
+    progress: Callable[[int, int | None], None] | None = None,
+    api_base: str = "https://api.github.com",
+) -> dict[str, Any]:
+    """Download and verify Strictor.exe from a GitHub release.
+
+    Returns metadata including the absolute ``exe_path``.  The file is verified
+    against SHA256SUMS.txt (and, when RELEASE_PUBLIC_KEY_HEX is configured, its
+    Ed25519 signature) before it is returned; on any failure the downloaded
+    file is removed.
+    """
+    exe_asset, sums_asset, sig_asset = pick_assets(release)
+    if exe_asset is None or not _asset_url(exe_asset):
+        raise UpdateError("В релизе нет файла Strictor.exe.")
+    if sums_asset is None or not _asset_url(sums_asset):
+        raise UpdateError("В релизе нет SHA256SUMS.txt — не удаётся проверить целостность обновления.")
+    exe_name = str(exe_asset.get("name") or "Strictor.exe")
+    sums_bytes = _http_get(_asset_url(sums_asset), timeout=min(timeout, 30.0))
+    checksums = parse_checksums(sums_bytes.decode("utf-8", "replace"))
+    expected = checksums.get(exe_name.lower()) or checksums.get("strictor.exe")
+    if not expected:
+        raise UpdateError(f"В SHA256SUMS.txt нет хеша для {exe_name}.")
+    signature_verified = False
+    if RELEASE_PUBLIC_KEY_HEX:
+        if sig_asset is None or not _asset_url(sig_asset):
+            raise UpdateError("В релизе нет подписи SHA256SUMS.txt.sig.")
+        signature = _http_get(_asset_url(sig_asset), timeout=min(timeout, 30.0))
+        if not verify_ed25519(sums_bytes, signature, RELEASE_PUBLIC_KEY_HEX):
+            raise UpdateError("Подпись обновления недействительна. Установка отменена.")
+        signature_verified = True
+
+    stage_dir = Path(dest_dir) if dest_dir is not None else Path(tempfile.mkdtemp(prefix="strictor-update-"))
+    created_dir = dest_dir is None
+    try:
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        dest = stage_dir / "Strictor.exe"
+        _download_file(_asset_url(exe_asset), dest, timeout=timeout, progress=progress)
+        digest = hashlib.sha256()
+        with dest.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(DOWNLOAD_CHUNK), b""):
+                digest.update(chunk)
+        actual = digest.hexdigest().lower()
+        if actual != expected.lower():
+            raise UpdateError("Контрольная сумма обновления не совпала. Скачивание отменено.")
+        with dest.open("rb") as fh:
+            magic = fh.read(2)
+        if magic != b"MZ":
+            raise UpdateError("Скачанный файл не является исполняемым файлом Windows.")
+        size = dest.stat().st_size
+        if size < 1024 * 1024:
+            raise UpdateError("Скачанный файл обновления повреждён или слишком мал.")
+        version = release_version(release)
+        return {
+            "ok": True,
+            "repo": repo,
+            "version": version,
+            "tag": str(release.get("tag_name") or ""),
+            "exe_path": str(dest.resolve()),
+            "asset_name": exe_name,
+            "sha256": actual,
+            "size": size,
+            "signature_verified": signature_verified,
+            "release_url": str(release.get("html_url") or ""),
+            "published_at": str(release.get("published_at") or ""),
+            "body": str(release.get("body") or "")[:1200],
+            "api_base": api_base,
+        }
+    except Exception:
+        try:
+            if created_dir:
+                import shutil
+
+                shutil.rmtree(stage_dir, ignore_errors=True)
+            else:
+                candidate = stage_dir / "Strictor.exe"
+                if candidate.exists():
+                    candidate.unlink()
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+
+
+def format_size(num: int) -> str:
+    value = float(max(0, int(num)))
+    for unit in ("Б", "КБ", "МБ", "ГБ"):
+        if value < 1024 or unit == "ГБ":
+            return f"{value:.1f} {unit}" if unit != "Б" else f"{int(value)} {unit}"
+        value /= 1024.0
+    return f"{value:.1f} ГБ"

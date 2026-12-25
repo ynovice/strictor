@@ -197,7 +197,7 @@ class OverlayController:
         win_info = self.req.get("window") or {}
         verdict = self.req.get("verdict") or {}
         decision = self.req.get("decision") or {}
-        cat_label = CATEGORY_LABELS.get(str(verdict.get("category") or ""), "Нарушение")
+        cat_label = str(self.req.get("category_label") or "") or CATEGORY_LABELS.get(str(verdict.get("category") or ""), "Нарушение")
         title = str(win_info.get("title") or "").strip()
         if len(title) > 86:
             title = title[:84].rstrip() + "…"
@@ -226,7 +226,7 @@ class OverlayController:
         ).pack(anchor="w", pady=(int(H * 0.032), 0))
         div = tk.Frame(top, bg=GOLD, width=72, height=2)
         div.pack(anchor="w", pady=(int(H * 0.03), int(H * 0.024)))
-        reason = decision_reason(decision)
+        reason = decision_reason(decision, str(self.req.get("category_label") or "") or None)
         tk.Label(
             top, text=reason, font=("Segoe UI", -max(12, int(H * 0.0155))), fg="#d7cdbb", bg=BG,
             anchor="w", justify="left", wraplength=wrap,
@@ -289,8 +289,7 @@ class OverlayController:
             self._hint.configure(text=f"Кнопки станут активны через {left} с")
         else:
             self._update_buttons()
-            default_name = self._kill_label.capitalize() if self._default_action == "kill" else "Свернуть"
-            self._hint.configure(text=f"Enter — действие по умолчанию: {default_name}")
+            self._hint.configure(text="Можно свернуть")
         self._schedule(200, self._tick_lock)
 
     def _lock_remaining(self) -> float:

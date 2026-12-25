@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent / "strictor"
 CORE = ROOT / "core"
 
 # Top-level packages/modules core is allowed to import from outside `core`.
-CORE_ALLOWED_TOP_LEVEL = {"contract", "runtime_win"}
+CORE_ALLOWED_TOP_LEVEL = {"contract", "runtime_win", "media_win"}
 
 
 def _imports(path: Path) -> list[tuple[int, str, tuple[str, ...]]]:
@@ -86,22 +86,15 @@ def test_core_has_no_ui_formatting_helpers():
         assert not re.search("[А-Яа-яЁё]", src), f"{path.name}: contains Cyrillic text"
 
 
-def test_cli_is_thin_and_does_not_mutate_state_directly():
-    cli_src = (ROOT / "cli.py").read_text(encoding="utf-8")
-    for forbidden in (
-        "StateStore", "UsageStore", "validate_ops", "apply_plan", "attach_pending", "make_pending",
-        "confirm_pending_data", "DeepSeekClient", ".set_state(", ".save_setup(", ".save_cache(",
-    ):
-        assert forbidden not in cli_src, f"cli.py must not reference core internals/state writes: {forbidden}"
-    # The CLI talks to core only via the public core façade, the typed client, and presentation.
-    tree = ast.parse(cli_src)
-    imported_core = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.level == 1 and node.module == "core":
-            imported_core.update(a.name for a in node.names)
-    assert imported_core <= {
-        "CONFIG_SCHEMA", "CoreService", "get_cfg", "is_configured", "load_state_snapshot",
-    }, imported_core
+def test_cli_mode_is_removed_and_gui_is_the_only_entry():
+    for name in ("cli.py", "setup_wizard.py", "installer.py"):
+        assert not (ROOT / name).exists(), f"{name} must not exist: Strictor is a desktop-only app"
+    for path in (ROOT / "__main__.py", ROOT.parent / "strictor_entry.py", ROOT / "gui" / "__main__.py"):
+        src = path.read_text(encoding="utf-8")
+        assert "gui.entry" in src or "from .entry" in src, f"{path.name}: must delegate to the desktop entry point"
+        assert "cli" not in src.lower()
+    entry = (ROOT / "gui" / "entry.py").read_text(encoding="utf-8")
+    assert "run_gui" in entry and "--agent" in entry and "--uninstall" in entry
 
 
 def test_agent_delegates_to_core_service_not_old_command_handlers():
@@ -113,7 +106,8 @@ def test_agent_delegates_to_core_service_not_old_command_handlers():
         assert marker not in agent_src
 
 
-def test_setup_wizard_uses_core_bootstrap_not_store_writes():
-    src = (ROOT / "setup_wizard.py").read_text(encoding="utf-8")
-    assert "bootstrap_setup" in src
-    assert "StateStore" not in src and ".save_setup(" not in src
+def test_gui_entry_does_not_write_state_directly():
+    src = (ROOT / "gui" / "entry.py").read_text(encoding="utf-8")
+    assert "StateStore" not in src and ".save_setup(" not in src and "bootstrap_setup" not in src
+    bridge = (ROOT / "gui" / "bridge.py").read_text(encoding="utf-8")
+    assert "bootstrap_setup" in bridge  # onboarding writes only through the core bootstrap helper

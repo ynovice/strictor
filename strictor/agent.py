@@ -28,6 +28,7 @@ from .contract import (
     APIError,
     PingResult,
     CMD_APPLY_CONFIG,
+    CMD_APPLY_OPS,
     CMD_CANCEL_PENDING,
     CMD_CHAT,
     CMD_CHECK_API_KEY,
@@ -464,6 +465,11 @@ class Agent:
         if command == CMD_APPLY_CONFIG:
             return svc.apply_config(
                 str(p.get("text") or ""), confirmed=bool(p.get("confirmed")), summary=p.get("summary") or None,
+            )
+        if command == CMD_APPLY_OPS:
+            return svc.apply_ops(
+                p.get("ops") if isinstance(p.get("ops"), list) else [],
+                summary=p.get("summary") or None, confirmed=bool(p.get("confirmed")),
             )
         if command == CMD_RELOAD:
             return svc.reload()

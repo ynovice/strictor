@@ -1,4 +1,4 @@
-"""Entry point: `python -m strictor` / `strictor.exe`."""
+"""Entry point: `python -m strictor` (desktop UI, same as Strictor.exe)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import sys
 
 
 def _run() -> int:
-    from .cli import main
+    from .gui.entry import main
 
     return int(main(sys.argv[1:]) or 0)
 
