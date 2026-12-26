@@ -281,7 +281,7 @@ button:disabled{cursor:default}
 .avatar{width:34px;height:34px;border-radius:11px;background:var(--lime);display:grid;place-items:center;font-family:'Unbounded';font-weight:800;font-size:14px;color:var(--ink);flex:none;box-shadow:0 3px 10px rgba(11,14,12,.05)}
 .avatar.lg{width:40px;height:40px;border-radius:13px;font-size:16px}
 .bubble{background:#fff;border:1px solid var(--line);border-radius:22px;padding:14px 18px;font-size:13px;font-weight:500;color:var(--ink700);line-height:1.5;box-shadow:0 4px 14px rgba(11,14,12,.035);white-space:pre-wrap;word-break:break-word;user-select:text}
-.chat-card{border-radius:24px;border:1px solid var(--line);background:#fff;padding:18px 20px;box-shadow:0 8px 24px rgba(11,14,12,.055);margin-left:44px;max-width:660px;user-select:text}
+.chat-card{border-radius:24px;border:1px solid var(--line);background:#fff;padding:18px 20px;box-shadow:0 8px 24px rgba(11,14,12,.055);margin-left:44px;margin-top:8px;max-width:660px;user-select:text}
 .chat-card.amber{background:#FFFBF2;border-color:#F3E1BD}
 .chat-card.green{background:#F2FBF6;border-color:#C4EAD6;box-shadow:0 4px 14px rgba(11,14,12,.035)}
 .chat-card.red{background:#FFF5F6;border-color:#FFD3DA;box-shadow:0 4px 14px rgba(11,14,12,.035)}
