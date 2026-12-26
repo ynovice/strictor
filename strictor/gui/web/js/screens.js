@@ -629,30 +629,7 @@ function chatResultCard(res) {
   return '';
 }
 
-function chatRightPanel() {
-  const s = st();
-  const p = s.pending;
-  const mc = modeChip();
-  const cool = ((s.config || {}).cooldowns || {}).hours;
-  return `<div class="chat-right">
-    <div class="card" style="padding:18px 20px;border-radius:24px">
-      <div class="eb fs15">Как это работает</div>
-      <div class="mt10">${[['auto_awesome', 'lime-soft', 'ink', 'Страж проверяет последствия'], ['bolt', 'green-soft', 'green-text', 'Ужесточения — сразу'], ['hourglass_top', 'amber-soft', 'amber-text', 'Послабления — пауза и подтверждение']].map(([ic, bg, fg, t]) => `<div class="row gap10" style="padding:5px 0">${tile(ic, bg, fg, 32, { radius: 11, iconSize: 18 })}<span class="sb fs12">${t}</span></div>`).join('')}</div>
-      <div class="med fs11 muted" style="margin-top:10px">Одно изменение за раз: новое ждёт завершения текущего.</div>
-    </div>
-    <div class="card" style="padding:18px 20px;border-radius:24px">
-      <div class="eb fs15">Контекст</div>
-      <div class="col gap10 mt12">
-        <div class="kv"><span class="k">Режим</span><span class="v">${chip(mc.label, { bg: mc.bg, fg: mc.fg })}</span></div>
-        <div class="kv"><span class="k">Охлаждение</span><span class="v">${cool != null ? cool + ' ч' : '—'}</span></div>
-        <div class="kv"><span class="k">Отложенное</span><span class="v" style="${p ? 'color:var(--amber-text)' : 'color:var(--ink400)'}">${p ? 'ожидает' : 'нет'}</span></div>
-      </div>
-    </div>
-  </div>`;
-}
-
 function chatScreen() {
-  const s = st();
   const mc = modeChip();
   const ai = apiInfo();
   const msgs = S.chat.messages;
@@ -677,18 +654,15 @@ function chatScreen() {
         <div class="row gap8">${iconBtn('history', 'chat-clear', { title: 'Очистить историю чата' })}</div>
       </div>
     </div>
-    <div class="chat-cols">
-      <div class="chat-left">
-        <div class="chat-feed" id="chat-feed">${feed}${busy ? `<div class="msg-guardian">${avatar(34)}<div class="bubble"><span class="busy-dot"></span> <span class="busy-dot" style="animation-delay:.15s;margin-left:4px"></span> <span class="busy-dot" style="animation-delay:.3s;margin-left:4px"></span> <span class="muted" style="margin-left:8px">Страж думает…</span></div></div>` : ''}</div>
-        <div class="chat-dock">
-          <div class="input-dock">
-            ${tile('bolt', 'lime-soft', 'ink', 36, { radius: 12, iconSize: 20 })}
-            <input id="chat-input" type="text" placeholder="Опишите изменение…" value="${attr(S.ui.chatDraft || '')}" data-chat-input autocomplete="off" ${busy ? 'disabled' : ''}>
-            <button type="button" class="send-btn" data-action="chat-send" title="Отправить" ${busy || !(S.ui.chatDraft || '').trim() ? 'disabled' : ''}>${ms('arrow_upward', 21)}</button>
-          </div>
+    <div class="chat-left">
+      <div class="chat-feed" id="chat-feed">${feed}${busy ? `<div class="msg-guardian">${avatar(34)}<div class="bubble"><span class="busy-dot"></span> <span class="busy-dot" style="animation-delay:.15s;margin-left:4px"></span> <span class="busy-dot" style="animation-delay:.3s;margin-left:4px"></span> <span class="muted" style="margin-left:8px">Страж думает…</span></div></div>` : ''}</div>
+      <div class="chat-dock">
+        <div class="input-dock">
+          ${tile('bolt', 'lime-soft', 'ink', 36, { radius: 12, iconSize: 20 })}
+          <input id="chat-input" type="text" placeholder="Опишите изменение…" value="${attr(S.ui.chatDraft || '')}" data-chat-input autocomplete="off" ${busy ? 'disabled' : ''}>
+          <button type="button" class="send-btn" data-action="chat-send" title="Отправить" ${busy || !(S.ui.chatDraft || '').trim() ? 'disabled' : ''}>${ms('arrow_upward', 21)}</button>
         </div>
       </div>
-      ${chatRightPanel()}
     </div>
   </div>`;
 }
@@ -697,5 +671,5 @@ Object.assign(window, {
   st, pol, cfg, pstats, leisureCats, catById, catLabel, quotaOf, effMode, modeChip, apiInfo, balanceText, nowTs,
   pendingOf, allowanceText, daysLabel, polWindow, shellTitlebar, sidebar, pageHead, sidebarActive,
   renderIntegrity, renderInstall, onbBar, onbSchedule, renderOnboarding, overviewScreen, chatScreen, heroStatusBlock,
-  chatRightPanel, chatResultCard, lastCheckCard, overviewLimitsCard, onbBalanceText,
+  chatResultCard, lastCheckCard, overviewLimitsCard, onbBalanceText,
 });
