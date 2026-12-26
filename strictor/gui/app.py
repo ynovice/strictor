@@ -119,12 +119,8 @@ def _center_async() -> None:
     threading.Thread(target=_center_window, args=(WINDOW_TITLE,), name="strictor-gui-center", daemon=True).start()
 
 
-def _attach_window_chrome(bridge: GuiBridge, window: Any, min_size: tuple[int, int]) -> None:
-    """Wait for the native window and install frameless resize/maximize chrome.
-
-    SetWindowSubclass must run on the window's owning UI thread, so the actual
-    attachment is marshalled through the WinForms form (window.native.Invoke).
-    """
+def _attach_window_chrome(bridge: GuiBridge, min_size: tuple[int, int]) -> None:
+    """Wait for the native window handle and attach WindowChrome geometry ops."""
     if os.name != "nt" or bridge.chrome is not None:
         return
     try:
@@ -148,45 +144,24 @@ def _attach_window_chrome(bridge: GuiBridge, window: Any, min_size: tuple[int, i
             return
         if bridge.chrome is not None:
             return
-        native = getattr(window, "native", None)
-        result: dict[str, Any] = {}
+        from .window_chrome import WindowChrome
 
-        def install() -> None:
-            try:
-                if bridge.chrome is not None:
-                    return
-                from .window_chrome import WindowChrome
-
-                chrome = WindowChrome(hwnd, min_size=min_size)
-                bridge.attach_chrome(chrome)
-                result["ok"] = True
-            except Exception as exc:  # noqa: BLE001
-                result["error"] = exc
-
-        if native is not None:
-            from System import Func, Type
-
-            native.Invoke(Func[Type](install))
-        else:
-            install()
-        err = result.get("error")
-        if err is not None:
-            raise RuntimeError(str(err)) from err
-        if result.get("ok"):
-            msg = f"Window chrome attached hwnd={hwnd} min_size={min_size}"
-            log.info(msg)
-            bridge.client_log("info", msg, "app.py", 0, 0)
+        chrome = WindowChrome(hwnd, min_size=min_size)
+        bridge.attach_chrome(chrome)
+        msg = f"Window chrome attached hwnd={hwnd} min_size={min_size}"
+        log.info(msg)
+        bridge.client_log("info", msg, "app.py", 0, 0)
     except Exception as exc:  # noqa: BLE001
         log.exception("failed to attach window chrome")
         bridge.client_log("error", f"Window chrome attach failed: {exc}", "app.py", 0, 0)
 
 
-def _attach_chrome_async(bridge: GuiBridge, window: Any, min_size: tuple[int, int]) -> None:
+def _attach_chrome_async(bridge: GuiBridge, min_size: tuple[int, int]) -> None:
     if os.name != "nt" or bridge.chrome is not None:
         return
     threading.Thread(
         target=_attach_window_chrome,
-        args=(bridge, window, min_size),
+        args=(bridge, min_size),
         name="strictor-gui-chrome",
         daemon=True,
     ).start()
@@ -276,12 +251,12 @@ def run_gui(
 
     def on_show() -> None:
         _center_async()
-        _attach_chrome_async(bridge, window, min_size)
+        _attach_chrome_async(bridge, min_size)
 
     bridge.on_show = on_show
 
     def after_shown() -> None:
-        _attach_chrome_async(bridge, window, min_size)
+        _attach_chrome_async(bridge, min_size)
         if hidden_start:
             return
         _center_async()

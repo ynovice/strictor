@@ -529,9 +529,71 @@ function diagReportText(d) {
   lines.push('', 'Среда:'); for (const [k, v] of d.env || []) lines.push(`  ${k}: ${v}`);
   return lines.join('\n');
 }
+/* ---------------------------------------------------------------- event: window resize/maximize */
+function setWindowMaximized(max) {
+  document.body.classList.toggle('window-maximized', !!max);
+}
+(function initWindowResize() {
+  const root = document.getElementById('window-resize-root');
+  if (!root) return;
+  let gesture = Date.now();
+  let seq = 0;
+  root.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !e.target || !e.target.closest) return;
+    const handle = e.target.closest('.win-resize');
+    if (!handle) return;
+    e.preventDefault();
+    const g = ++gesture;
+    const direction = handle.dataset.resize || '';
+    const startX = Number(e.screenX || 0);
+    const startY = Number(e.screenY || 0);
+    let lastX = startX, lastY = startY;
+    let finished = false;
+    const pid = e.pointerId;
+    try { handle.setPointerCapture(pid); } catch (_) { /* noop */ }
+    const end = (ev) => {
+      if (finished) return;
+      if (ev && ev.pointerId !== undefined && ev.pointerId !== pid) return;
+      finished = true;
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      handle.removeEventListener('lostpointercapture', end);
+      call('win_resize_end').catch(() => {});
+    };
+    const onMove = (ev) => {
+      if (ev.pointerId !== pid) return;
+      const x = Number(ev.screenX || 0);
+      const y = Number(ev.screenY || 0);
+      if (x === lastX && y === lastY) return;
+      lastX = x; lastY = y;
+      call('win_resize_move', g, ++seq, direction, startX, startY, x, y).catch(() => {});
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    handle.addEventListener('lostpointercapture', end);
+  });
+})();
+let titlebarPress = null;
+document.addEventListener('mousedown', (e) => {
+  if (e.button === 0 && e.target && e.target.closest && e.target.closest('.pywebview-drag-region')) {
+    titlebarPress = { x: Number(e.screenX || 0), y: Number(e.screenY || 0) };
+  }
+});
+document.addEventListener('mousemove', (e) => {
+  if (!titlebarPress) return;
+  if (Math.abs(Number(e.screenX || 0) - titlebarPress.x) + Math.abs(Number(e.screenY || 0) - titlebarPress.y) > 3) {
+    setWindowMaximized(false);
+    titlebarPress = null;
+  }
+});
+document.addEventListener('mouseup', () => { titlebarPress = null; });
 /* ---------------------------------------------------------------- event: click */
 document.addEventListener('dblclick', (e) => {
-  if (e.target && e.target.closest && e.target.closest('.titlebar-drag')) call('win_toggle_max').catch(() => {});
+  if (e.target && e.target.closest && e.target.closest('.titlebar-drag')) {
+    call('win_toggle_max').then((r) => { if (r && r.ok) setWindowMaximized(r.maximized); }).catch(() => {});
+  }
 });
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
@@ -554,7 +616,7 @@ async function handleAction(action, el, e) {
   switch (action) {
     /* window */
     case 'win-min': await call('win_minimize'); return;
-    case 'win-max': await call('win_toggle_max'); return;
+    case 'win-max': { const r = await call('win_toggle_max'); if (r && r.ok) setWindowMaximized(r.maximized); return; }
     case 'win-close': await call('win_close'); return;
     case 'tray-min': {
       const tray = S.snap && S.snap.platform && S.snap.platform.tray;

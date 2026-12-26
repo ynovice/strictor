@@ -1,22 +1,11 @@
-"""Unit tests for frameless window chrome geometry and maximize/drag state."""
+"""Unit tests for frameless window geometry, resize gestures and maximize/drag state."""
 from __future__ import annotations
 
 from strictor.gui.window_chrome import (
-    HTBOTTOM,
-    HTBOTTOMLEFT,
-    HTBOTTOMRIGHT,
-    HTCLIENT,
-    HTLEFT,
-    HTRIGHT,
-    HTTOP,
-    HTTOPLEFT,
-    HTTOPRIGHT,
-    WM_NCHITTEST,
-    WM_SETCURSOR,
     WindowChrome,
     fallback_restore_rect,
     install_drag_adapter,
-    resize_hit_test,
+    resize_rect,
 )
 
 
@@ -25,11 +14,6 @@ class FakeBackend:
         self._rect = tuple(rect)
         self._work = tuple(work)
         self._scale = scale
-        self._cursor = (500, 100)
-        self.cursors: list[int] = []
-
-    def attach(self, chrome):
-        self.chrome = chrome
 
     def scale(self, hwnd):
         return self._scale
@@ -40,17 +24,11 @@ class FakeBackend:
     def work_rect(self, hwnd):
         return self._work
 
-    def cursor(self):
-        return self._cursor
-
     def set_rect(self, hwnd, x, y, w, h, *, resize):
         if resize:
             self._rect = (int(x), int(y), int(w), int(h))
         else:
             self._rect = (int(x), int(y), self._rect[2], self._rect[3])
-
-    def set_system_cursor(self, hit):
-        self.cursors.append(hit)
 
 
 def make_chrome(rect=(100, 80, 1440, 900), work=(0, 0, 1920, 1040), min_size=(1000, 680), scale=1.0):
@@ -59,19 +37,24 @@ def make_chrome(rect=(100, 80, 1440, 900), work=(0, 0, 1920, 1040), min_size=(10
     return chrome, backend
 
 
-def test_resize_hit_test_edges_corners_and_client():
-    w, h, b = 1000, 700, 8
-    assert resize_hit_test(500, 350, w, h, b) == HTCLIENT
-    assert resize_hit_test(0, 350, w, h, b) == HTLEFT
-    assert resize_hit_test(w - 1, 350, w, h, b) == HTRIGHT
-    assert resize_hit_test(500, 0, w, h, b) == HTTOP
-    assert resize_hit_test(500, h - 1, w, h, b) == HTBOTTOM
-    assert resize_hit_test(0, 0, w, h, b) == HTTOPLEFT
-    assert resize_hit_test(w - 1, 0, w, h, b) == HTTOPRIGHT
-    assert resize_hit_test(0, h - 1, w, h, b) == HTBOTTOMLEFT
-    assert resize_hit_test(w - 1, h - 1, w, h, b) == HTBOTTOMRIGHT
-    assert resize_hit_test(b, b, w, h, b) == HTCLIENT
-    assert resize_hit_test(-1, 10, w, h, b) == HTCLIENT
+def test_resize_rect_edges_keep_opposite_edges_fixed():
+    start = (100, 80, 1440, 900)
+    assert resize_rect(start, "right", 100, 0, 1000, 680) == (100, 80, 1540, 900)
+    assert resize_rect(start, "left", 100, 0, 1000, 680) == (200, 80, 1340, 900)
+    assert resize_rect(start, "bottom", 0, 50, 1000, 680) == (100, 80, 1440, 950)
+    assert resize_rect(start, "top", 0, 50, 1000, 680) == (100, 130, 1440, 850)
+    assert resize_rect(start, "top-left", -20, 10, 1000, 680) == (80, 90, 1460, 890)
+    assert resize_rect(start, "bottom-right", 30, 40, 1000, 680) == (100, 80, 1470, 940)
+
+
+def test_resize_rect_clamps_to_minimum_size():
+    start = (100, 80, 1440, 900)
+    # Dragging the right edge far left clamps width at min, left edge stays.
+    assert resize_rect(start, "right", -2000, 0, 1000, 680) == (100, 80, 1000, 900)
+    # Dragging the left edge far right keeps the right edge fixed at min width.
+    assert resize_rect(start, "left", 2000, 0, 1000, 680) == (540, 80, 1000, 900)
+    assert resize_rect(start, "top", 0, 2000, 1000, 680) == (100, 300, 1440, 680)
+    assert resize_rect(start, "bottom", 0, -2000, 1000, 680) == (100, 80, 1440, 680)
 
 
 def test_fallback_rect_is_strictly_smaller_than_work_area():
@@ -132,22 +115,42 @@ def test_move_scales_logical_coordinates():
     assert backend.rect(0) == (150, 75, 1440, 900)
 
 
-def test_nchittest_returns_resize_codes_only_when_normal():
-    chrome, backend = make_chrome(rect=(100, 80, 1000, 700), work=(0, 0, 1920, 1040))
-    # Point 2px inside the left border, relative to screen.
-    lp = ((80 + 350) << 16) | ((100 + 2) & 0xFFFF)
-    assert chrome._on_message(0, WM_NCHITTEST, 0, lp) == HTLEFT
-    # Center of the window delegates to the default window procedure.
-    lp_center = ((80 + 350) << 16) | ((100 + 500) & 0xFFFF)
-    assert chrome._on_message(0, WM_NCHITTEST, 0, lp_center) is None
-    chrome.maximize()
-    assert chrome._on_message(0, WM_NCHITTEST, 0, lp) == HTCLIENT
+def test_resize_move_from_handle_gesture_and_seq_ordering():
+    chrome, backend = make_chrome(rect=(100, 80, 1440, 900))
+    assert chrome.resize_move(1, 1, "right", 1000, 300, 1050, 300) is True
+    assert backend.rect(0) == (100, 80, 1490, 900)
+    # A stale sequence arriving late is ignored.
+    assert chrome.resize_move(1, 1, "right", 1000, 300, 1200, 300) is False
+    assert backend.rect(0) == (100, 80, 1490, 900)
+    assert chrome.resize_move(1, 2, "right", 1000, 300, 1100, 300) is True
+    assert backend.rect(0) == (100, 80, 1540, 900)
+    # Dragging the left edge uses the same starting rect, not the intermediate one.
+    assert chrome.resize_move(1, 3, "left", 1000, 300, 950, 300) is True
+    assert backend.rect(0) == (50, 80, 1490, 900)
+    # A new gesture captures a fresh starting rect.
+    assert chrome.resize_move(2, 1, "left", 1000, 300, 950, 300) is True
+    assert backend.rect(0) == (0, 80, 1540, 900)
+    chrome.resize_end()
+    assert chrome.resize_move(3, 1, "bottom", 500, 500, 500, 550) is True
+    assert backend.rect(0) == (0, 80, 1540, 950)
 
 
-def test_setcursor_uses_system_resize_cursor():
+def test_resize_move_scales_coordinates_and_respects_minimum():
+    chrome, backend = make_chrome(rect=(0, 0, 2000, 1200), scale=1.5, min_size=(1000, 680))
+    assert chrome.resize_move(1, 1, "left", 100, 100, 200, 100) is True
+    # dx = 100 logical * 1.5 = 150 physical; left edge shifts right, right fixed.
+    assert backend.rect(0) == (150, 0, 1850, 1200)
+    assert chrome.resize_move(2, 1, "top", 100, 100, 100, 2000) is True
+    # Clamped to 680 * 1.5 = 1020 physical min height, bottom edge stays at 1200.
+    assert backend.rect(0) == (150, 180, 1850, 1020)
+
+
+def test_resize_ignored_while_maximized():
     chrome, backend = make_chrome()
-    assert chrome._on_message(0x1234, WM_SETCURSOR, 0x1234, HTLEFT) == 1
-    assert backend.cursors == [HTLEFT]
+    chrome.maximize()
+    assert chrome.resize_move(1, 1, "right", 0, 0, 100, 0) is False
+    assert chrome.maximized is True
+    assert backend.rect(0) == (0, 0, 1920, 1040)
 
 
 def test_drag_adapter_routes_move_through_chrome():
@@ -187,7 +190,7 @@ def test_win32_backend_on_hidden_native_window():
     if os.name != "nt":
         pytest.skip("Windows only")
 
-    from strictor.gui.window_chrome import WS_THICKFRAME, Win32Backend
+    from strictor.gui.window_chrome import Win32Backend
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     user32.CreateWindowExW.argtypes = [
@@ -198,10 +201,6 @@ def test_win32_backend_on_hidden_native_window():
     user32.CreateWindowExW.restype = wintypes.HWND
     user32.DestroyWindow.argtypes = [wintypes.HWND]
     user32.DestroyWindow.restype = wintypes.BOOL
-    user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
-    user32.GetWindowLongW.restype = ctypes.c_long
-    user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-    user32.SendMessageW.restype = ctypes.c_ssize_t
 
     hwnd = user32.CreateWindowExW(
         0, "STATIC", "StrictorChromeTest", 0x80000000,  # WS_POPUP, not visible
@@ -211,11 +210,6 @@ def test_win32_backend_on_hidden_native_window():
     try:
         backend = Win32Backend()
         chrome = WindowChrome(hwnd, min_size=(200, 150), backend=backend)
-        assert int(user32.GetWindowLongW(hwnd, -16)) & WS_THICKFRAME
-        left_lp = ((100 + 150) << 16) | ((100 + 2) & 0xFFFF)
-        assert int(user32.SendMessageW(hwnd, WM_NCHITTEST, 0, left_lp)) == HTLEFT
-        top_left_lp = ((100 + 2) << 16) | ((100 + 2) & 0xFFFF)
-        assert int(user32.SendMessageW(hwnd, WM_NCHITTEST, 0, top_left_lp)) == HTTOPLEFT
         assert chrome.toggle_maximize() is True
         assert chrome.maximized is True
         # Dragging the maximized window restores the saved normal size.
@@ -224,9 +218,14 @@ def test_win32_backend_on_hidden_native_window():
         rx, ry, rw, rh = backend.rect(hwnd)
         assert (rw, rh) == (400, 300)
         assert (rx, ry) == (150, 130)
+        # Resize from the right edge grows the window by the drag delta.
+        assert chrome.resize_move(1, 1, "right", 1000, 300, 1050, 300) is True
+        rx, ry, rw, rh = backend.rect(hwnd)
+        assert (rx, ry, rw, rh) == (150, 130, 450, 300)
+        chrome.resize_end()
         assert chrome.toggle_maximize() is True
         assert chrome.toggle_maximize() is False
         rx, ry, rw, rh = backend.rect(hwnd)
-        assert (rw, rh) == (400, 300)
+        assert (rw, rh) == (450, 300)
     finally:
         user32.DestroyWindow(hwnd)

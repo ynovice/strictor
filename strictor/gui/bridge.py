@@ -208,6 +208,40 @@ class GuiBridge:
         return {"ok": True}
 
     @_api
+    def win_resize_move(
+        self,
+        gesture: Any,
+        seq: Any,
+        direction: Any,
+        start_x: Any,
+        start_y: Any,
+        cur_x: Any,
+        cur_y: Any,
+    ) -> dict[str, Any]:
+        chrome = self._chrome
+        if chrome is None:
+            return {"ok": False}
+        try:
+            applied = bool(chrome.resize_move(
+                int(gesture), int(seq), str(direction),
+                float(start_x), float(start_y), float(cur_x), float(cur_y),
+            ))
+            return {"ok": True, "applied": applied}
+        except Exception as exc:  # noqa: BLE001
+            log.debug("resize move failed: %s", exc)
+            return {"ok": False}
+
+    @_api
+    def win_resize_end(self) -> dict[str, Any]:
+        chrome = self._chrome
+        if chrome is not None:
+            try:
+                chrome.resize_end()
+            except Exception:  # noqa: BLE001
+                pass
+        return {"ok": True}
+
+    @_api
     def win_toggle_max(self) -> dict[str, Any]:
         self._require_window()
         chrome = self._chrome
