@@ -92,7 +92,7 @@ function render() {
   app.innerHTML = `${shellTitlebar()}<div class="workspace">${sidebar(active)}<main class="main"><div class="main-glow"></div><div class="main-scroll ${isFill ? 'fill' : ''}" id="main-scroll">${content}</div></main></div>`;
   renderOverlayRoot();
   const ms = document.getElementById('main-scroll');
-  if (isFill) scrollChat(false);
+  if (isFill) { scrollChat(false); const ci = document.getElementById('chat-input'); if (ci) autosizeChatInput(ci); }
   else if (S._restoreScroll != null && ms) { ms.scrollTop = S._restoreScroll; S._restoreScroll = null; }
   tickTimers();
 }
@@ -940,6 +940,13 @@ async function submitQuote() {
 }
 
 /* ---------------------------------------------------------------- event: input/change */
+function autosizeChatInput(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  const max = 132;
+  el.style.height = Math.min(el.scrollHeight, max) + 'px';
+  el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
+}
 function syncChatSendBtn() {
   const b = document.querySelector('[data-action="chat-send"]'); if (b) b.disabled = !S.ui.chatBusy && !String(S.ui.chatDraft || '').trim();
 }
@@ -963,7 +970,7 @@ document.addEventListener('input', (e) => {
   if (d.onbInput === 'key') { S.onb.key = t.value; if (S.onb.keyChecked || S.onb.keyError) { S.onb.keyChecked = false; S.onb.keyBalance = null; S.onb.keyError = null; } syncOnbKeyButton(); return; }
   if (d.onbTime) { S.onb[d.onbTime] = t.value; return; }
   if (d.onbExtra) { const ex = (S.onb.extras || [])[Number(d.idx)]; if (ex) ex[d.onbExtra] = t.value; return; }
-  if (t.matches('[data-chat-input]')) { S.ui.chatDraft = t.value; syncChatSendBtn(); return; }
+  if (t.matches('[data-chat-input]')) { S.ui.chatDraft = t.value; autosizeChatInput(t); syncChatSendBtn(); return; }
   if (t.id === 'quote-input') { S.ui.quoteDraft = t.value; syncQuoteUi(); return; }
   if (d.drSlider !== undefined) {
     const dr = S.ui.drawer; if (!dr) return; dr.values.daily_minutes = Number(t.value); syncDrawerDailyUi(); scheduleDrawerPreview(); return;
@@ -1010,7 +1017,7 @@ document.addEventListener('keydown', (e) => {
   }
   const tag = t && t.tagName;
   const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable);
-  if (e.key === 'Enter' && !e.shiftKey) {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     if (t && t.id === 'quote-input' && S.ui.challenge && !S.ui.quoteBusy && String(S.ui.quoteDraft || '').trim()) { e.preventDefault(); submitQuote(); return; }
     if (t && t.dataset && t.dataset.chatInput !== undefined && !S.ui.chatBusy) { e.preventDefault(); sendChat(S.ui.chatDraft); return; }
   }

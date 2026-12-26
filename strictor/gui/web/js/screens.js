@@ -18,8 +18,11 @@ function modeChip() {
 }
 function apiInfo() {
   const b = (S.snap && S.snap.balance) || {};
-  if (b.text) return { dot: b.available === false || b.zero ? 'amber' : 'green', label: 'DeepSeek · онлайн', text: b.text, ok: b.available !== false && !b.zero };
-  if (b.error) return { dot: 'amber', label: 'DeepSeek · нет связи', text: '—', ok: false };
+  if (b.text) {
+    const problem = b.available === false || b.zero;
+    return { dot: problem ? 'red' : 'green', label: problem ? 'DeepSeek · проблемы с балансом' : 'DeepSeek · онлайн', text: b.text, ok: !problem };
+  }
+  if (b.error) return { dot: 'red', label: 'DeepSeek · нет связи', text: '—', ok: false };
   if (b.loading) return { dot: 'ink300', label: 'DeepSeek · проверка…', text: '—', ok: null };
   return { dot: 'ink300', label: 'DeepSeek · ключ не проверен', text: '—', ok: null };
 }
@@ -630,8 +633,8 @@ function chatResultCard(res) {
 }
 
 function chatScreen() {
-  const mc = modeChip();
   const ai = apiInfo();
+  const apiProblem = ai.ok === false;
   const msgs = S.chat.messages;
   const prompts = [['sports_esports', 'lime-soft', 'ink', 'Разреши игры 2 часа раз в два дня'], ['block', 'red-soft', 'red-text', 'Запрети шортсы по утрам'], ['hourglass_top', 'amber-soft', 'amber-text', 'Увеличь охлаждение до 48 часов'], ['speed', 'lilac-soft', 'lilac-text', 'Сделай интервал проверки 0,5 с']];
   let feed = '';
@@ -650,8 +653,8 @@ function chatScreen() {
     <div class="chat-head">
       <div class="row between">
         <div><h1 style="margin:0;font-size:26px;font-weight:800">Чат со Стражем</h1>
-          <div class="row gap8 mt10">${chip(mc.label, { bg: mc.bg, fg: mc.fg })}${chip(ai.label, { bg: 'white', fg: 'ink500', dot: ai.dot, pdot: true, outline: true, cls: 'sb', dotSize: 6 })}</div></div>
-        <div class="row gap8">${iconBtn('history', 'chat-clear', { title: 'Очистить историю чата' })}</div>
+          ${apiProblem ? `<div class="row gap8 mt10">${chip(ai.label, { bg: 'red-soft', fg: 'red-text', dot: 'red', pdot: true, cls: 'sb', dotSize: 6 })}</div>` : ''}</div>
+        <div class="row gap8">${iconBtn('delete', 'chat-clear', { title: 'Очистить историю чата' })}</div>
       </div>
     </div>
     <div class="chat-left">
@@ -659,7 +662,7 @@ function chatScreen() {
       <div class="chat-dock">
         <div class="input-dock">
           ${tile('bolt', 'lime-soft', 'ink', 36, { radius: 12, iconSize: 20 })}
-          <input id="chat-input" type="text" placeholder="Опишите изменение…" value="${attr(S.ui.chatDraft || '')}" data-chat-input autocomplete="off" ${busy ? 'disabled' : ''}>
+          <textarea id="chat-input" rows="1" placeholder="Опишите изменение…" data-chat-input autocomplete="off" ${busy ? 'disabled' : ''}>${esc(S.ui.chatDraft || '')}</textarea>
           <button type="button" class="send-btn" data-action="chat-send" title="Отправить" ${busy || !(S.ui.chatDraft || '').trim() ? 'disabled' : ''}>${ms('arrow_upward', 21)}</button>
         </div>
       </div>

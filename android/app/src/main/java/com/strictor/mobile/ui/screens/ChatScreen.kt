@@ -38,7 +38,6 @@ import com.strictor.mobile.ui.theme.Unbounded
 
 @Composable
 fun ChatScreen(vm: MainViewModel, onOpenPending: () -> Unit, onOpenAccess: () -> Unit) {
-    val state = vm.state
     val messages = vm.messages
     val busy = vm.chatBusy
     var input by remember { mutableStateOf("") }
@@ -53,25 +52,14 @@ fun ChatScreen(vm: MainViewModel, onOpenPending: () -> Unit, onOpenAccess: () ->
         Column(Modifier.fillMaxWidth().background(StrictorColors.Paper).padding(horizontal = 20.dp).statusBarsPadding().padding(top = 10.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Чат со Стражем", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, color = StrictorColors.Ink, modifier = Modifier.weight(1f))
-                CircleIconButton(Icons.Rounded.Refresh, onClick = { vm.clearChat() })
+                CircleIconButton(Icons.Rounded.Delete, onClick = { vm.clearChat() })
             }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (state.runtime.mode == "strict") StatusChip("СТРОГИЙ", StrictorColors.Ink, StrictorColors.Lime, height = 24.dp, fontSize = 10.5.sp)
-                else StatusChip("МЯГКИЙ", StrictorColors.AmberSoft, StrictorColors.AmberText, height = 24.dp, fontSize = 10.5.sp)
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.size(6.dp).clip(CircleShape).background(if (vm.keyCheck?.ok == true) StrictorColors.Green else StrictorColors.Ink300))
-                Spacer(Modifier.width(6.dp))
-                val status = when {
-                    vm.keyCheckBusy -> "Проверяем DeepSeek…"
-                    vm.keyCheck?.ok == true -> "DeepSeek · онлайн"
-                    vm.keyCheck?.ok == false -> "DeepSeek · недоступен"
-                    else -> "DeepSeek"
-                }
-                Text(status, fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = StrictorColors.Ink500)
-                Spacer(Modifier.weight(1f))
-                if (vm.keyCheck?.ok == false) {
-                    Text("Проверить доступы", fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = StrictorColors.AmberText, modifier = Modifier.clickable { onOpenAccess() })
+            if (vm.keyCheck?.ok == false) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusChip("DeepSeek · недоступен", StrictorColors.RedSoft, StrictorColors.RedText, dotColor = StrictorColors.Red, height = 24.dp, fontSize = 11.5.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("Проверить доступы", fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = StrictorColors.RedText, modifier = Modifier.clickable { onOpenAccess() })
                 }
             }
         }
