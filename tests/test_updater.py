@@ -289,6 +289,64 @@ def test_run_update_worker_replaces_exe_and_launches_new_version(tmp_path, monke
     assert not any(p.name.endswith(".new") for p in inst.iterdir())
 
 
+def test_run_update_worker_holds_maintenance_marker_while_restarting(tmp_path, monkeypatch):
+    from strictor import guardian
+
+    src = tmp_path / "download" / "Strictor.exe"
+    src.parent.mkdir()
+    src.write_bytes(b"NEW EXE")
+    inst = tmp_path / "install"
+    inst.mkdir()
+    (inst / "Strictor.exe").write_bytes(b"OLD EXE")
+    data = tmp_path / "data"
+    data.mkdir()
+    seen = []
+    monkeypatch.setattr(installer, "_wait_for_pid_exit", lambda pid, timeout=0: seen.append(("wait", guardian.maintenance_active(data))))
+    monkeypatch.setattr(installer, "_stop_agent", lambda d: seen.append(("stop_agent", guardian.maintenance_active(data))))
+    monkeypatch.setattr(installer, "_kill_installed_processes", lambda i, d: seen.append(("kill", guardian.maintenance_active(data))))
+    monkeypatch.setattr(installer, "autostart_enabled", lambda: True)
+    monkeypatch.setattr(installer, "cleanup_update_temp_dirs", lambda keep=None: None)
+    monkeypatch.setattr(installer, "create_shortcuts", lambda autostart=True: {"autostart": True})
+    monkeypatch.setattr(installer, "register_installed_app", lambda install=None, version=None: True)
+    monkeypatch.setattr(installer, "launch_installed", lambda: seen.append(("launch", guardian.maintenance_active(data))) or True)
+    monkeypatch.setattr(installer, "_schedule_dir_delete", lambda d, delay_seconds=4: None)
+
+    rc = installer.run_update_worker(data, inst, wait_pid=1, source_exe=src)
+
+    assert rc == 0
+    assert ("wait", True) in seen
+    assert all(flag for name, flag in seen if name in ("stop_agent", "kill", "launch"))
+    assert guardian.maintenance_active(data) is False
+
+
+def test_run_update_worker_clears_maintenance_marker_on_failure(tmp_path, monkeypatch):
+    from strictor import guardian
+
+    src = tmp_path / "download" / "Strictor.exe"
+    src.parent.mkdir()
+    src.write_bytes(b"NEW EXE")
+    inst = tmp_path / "install"
+    inst.mkdir()
+    (inst / "Strictor.exe").write_bytes(b"OLD EXE")
+    data = tmp_path / "data"
+    data.mkdir()
+    monkeypatch.setattr(installer, "_wait_for_pid_exit", lambda pid, timeout=0: None)
+    monkeypatch.setattr(installer, "_stop_agent", lambda d: None)
+    monkeypatch.setattr(installer, "_kill_installed_processes", lambda i, d: None)
+    monkeypatch.setattr(installer, "autostart_enabled", lambda: True)
+    monkeypatch.setattr(installer, "cleanup_update_temp_dirs", lambda keep=None: None)
+    monkeypatch.setattr(installer, "create_shortcuts", lambda autostart=True: {"autostart": True})
+    monkeypatch.setattr(installer, "register_installed_app", lambda install=None, version=None: True)
+    monkeypatch.setattr(installer, "launch_installed", lambda: False)
+    monkeypatch.setattr(installer, "_schedule_dir_delete", lambda d, delay_seconds=4: None)
+    monkeypatch.setattr(installer, "_message_box", lambda *a, **k: 0)
+
+    rc = installer.run_update_worker(data, inst, wait_pid=1, source_exe=src)
+
+    assert rc == 1
+    assert guardian.maintenance_active(data) is False
+
+
 def test_spawn_update_worker_launches_downloaded_exe_hidden(tmp_path, monkeypatch):
     exe = tmp_path / "Strictor.exe"
     exe.write_bytes(b"MZnew")

@@ -176,10 +176,13 @@ def _agent_watchdog(bridge: GuiBridge, data_path: Path) -> None:
         try:
             from ..client import ping
             from ..core.setup import is_configured
+            from ..guardian import ensure_watchdog
             from .agent_boot import ensure_agent
 
-            if is_configured(data_path) and not ping(data_path, timeout=0.4):
-                ensure_agent(data_path, timeout=8.0)
+            if is_configured(data_path):
+                if not ping(data_path, timeout=0.4):
+                    ensure_agent(data_path, timeout=8.0)
+                ensure_watchdog(data_path)
         except Exception:  # noqa: BLE001
             log.debug("agent watchdog skipped", exc_info=True)
 
@@ -292,10 +295,12 @@ def run_gui(
         def ensure_bg() -> None:
             try:
                 from ..core.setup import is_configured
+                from ..guardian import ensure_watchdog
                 from .agent_boot import ensure_agent
 
                 if is_configured(data_path):
                     ensure_agent(data_path)
+                    ensure_watchdog(data_path)
             except Exception:  # noqa: BLE001
                 log.debug("agent bootstrap skipped", exc_info=True)
 

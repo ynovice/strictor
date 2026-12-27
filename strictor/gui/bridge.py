@@ -668,6 +668,12 @@ class GuiBridge:
             ensure_agent(self.data_dir)
         except Exception:  # noqa: BLE001
             log.exception("failed to ensure agent")
+        try:
+            from ..guardian import ensure_watchdog
+
+            ensure_watchdog(self.data_dir)
+        except Exception:  # noqa: BLE001
+            log.exception("failed to ensure watchdog")
 
     # ------------------------------------------------------------ mutations
     def _result_payload(self, res: Any) -> dict[str, Any]:

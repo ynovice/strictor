@@ -28,8 +28,17 @@ from pathlib import Path
 from typing import Any
 
 from .. import APP_NAME, __version__
+from ..guardian import clear_maintenance, install_watchdog_binary, write_maintenance
+from ..locations import (
+    EXE_NAME,
+    appdata as _locations_appdata,
+    default_data_dir,
+    install_dir,
+    installed_exe,
+    is_running_from_install_dir,
+    localappdata as _locations_localappdata,
+)
 
-EXE_NAME = "Strictor.exe"
 UNINSTALL_REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Strictor"
 UNINSTALL_COMMAND_VALUES = ("UninstallString", "QuietUninstallString")
 PUBLISHER_NAME = "ynovice"
@@ -54,28 +63,11 @@ _MB_ICONWARNING = 0x00000030
 
 
 def _localappdata() -> Path:
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-    return Path(base)
+    return _locations_localappdata()
 
 
 def _appdata() -> Path:
-    base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
-    return Path(base)
-
-
-def install_dir() -> Path:
-    return _localappdata() / "Programs" / "Strictor"
-
-
-def installed_exe() -> Path:
-    return install_dir() / EXE_NAME
-
-
-def default_data_dir() -> Path:
-    env = os.environ.get("STRICTOR_DATA_DIR")
-    if env:
-        return Path(env)
-    return _localappdata() / "Strictor"
+    return _locations_appdata()
 
 
 def start_menu_folder() -> Path:
@@ -101,15 +93,6 @@ def _hidden_flags() -> int:
 
 def _running_exe() -> Path:
     return Path(sys.executable).resolve()
-
-
-def is_running_from_install_dir() -> bool:
-    if not getattr(sys, "frozen", False):
-        return False
-    try:
-        return _running_exe() == installed_exe().resolve()
-    except Exception:  # noqa: BLE001
-        return False
 
 
 def is_installed() -> bool:
@@ -342,6 +325,7 @@ def install_from_running_exe(autostart: bool = True) -> dict[str, Any]:
                     tmp.unlink()
                 except OSError:
                     pass
+    install_watchdog_binary(inst)
     links = create_shortcuts(autostart=autostart)
     register_installed_app(inst)
     return {
@@ -401,47 +385,51 @@ def _wait_for_pid_exit(pid: int, timeout: float = 25.0) -> None:
 
 
 def uninstall(purge: bool = False, data_dir: Path | None = None, install: Path | None = None) -> dict[str, Any]:
-    """Remove shortcuts, stop the agent and delete the install dir (and data if purge)."""
+    """Remove shortcuts, stop the agent/watchdog and delete the install dir (and data if purge)."""
     inst = Path(install) if install else install_dir()
     data = Path(data_dir) if data_dir else default_data_dir()
-    _stop_agent(data)
-    _kill_installed_processes(inst, data)
-    time.sleep(0.5)
-    unregister_installed_app()
+    write_maintenance(data, "uninstall")
     try:
-        shutil.rmtree(start_menu_folder(), ignore_errors=True)
-    except Exception:  # noqa: BLE001
-        pass
-    for lnk in (startup_shortcut(),):
+        _stop_agent(data)
+        _kill_installed_processes(inst, data)
+        time.sleep(0.5)
+        unregister_installed_app()
         try:
-            if lnk.exists():
-                lnk.unlink()
+            shutil.rmtree(start_menu_folder(), ignore_errors=True)
         except Exception:  # noqa: BLE001
             pass
-    # legacy CLI shim from earlier versions
-    try:
-        legacy = _localappdata() / "Microsoft" / "WindowsApps" / "strictor.cmd"
-        if legacy.exists():
-            legacy.unlink()
-    except Exception:  # noqa: BLE001
-        pass
-    for _ in range(14):
-        shutil.rmtree(inst, ignore_errors=True)
-        if not inst.exists():
-            break
-        _kill_installed_processes(inst, data)
-        time.sleep(0.3)
-    purged = False
-    if purge:
-        _stop_agent(data)
-        for _ in range(10):
-            shutil.rmtree(data, ignore_errors=True)
-            if not data.exists():
+        for lnk in (startup_shortcut(),):
+            try:
+                if lnk.exists():
+                    lnk.unlink()
+            except Exception:  # noqa: BLE001
+                pass
+        # legacy CLI shim from earlier versions
+        try:
+            legacy = _localappdata() / "Microsoft" / "WindowsApps" / "strictor.cmd"
+            if legacy.exists():
+                legacy.unlink()
+        except Exception:  # noqa: BLE001
+            pass
+        for _ in range(14):
+            shutil.rmtree(inst, ignore_errors=True)
+            if not inst.exists():
                 break
             _kill_installed_processes(inst, data)
-            time.sleep(0.25)
-        purged = not data.exists()
-    return {"ok": not inst.exists(), "install_dir_removed": not inst.exists(), "purged": purged, "data_dir": str(data)}
+            time.sleep(0.3)
+        purged = False
+        if purge:
+            _stop_agent(data)
+            for _ in range(10):
+                shutil.rmtree(data, ignore_errors=True)
+                if not data.exists():
+                    break
+                _kill_installed_processes(inst, data)
+                time.sleep(0.25)
+            purged = not data.exists()
+        return {"ok": not inst.exists(), "install_dir_removed": not inst.exists(), "purged": purged, "data_dir": str(data)}
+    finally:
+        clear_maintenance(data)
 
 
 def _clean_install_dir(inst: Path, keep: str = EXE_NAME) -> None:
@@ -560,10 +548,11 @@ def run_update_worker(data_dir: Path | None = None, install: Path | None = None,
     inst = Path(install) if install else install_dir()
     src = Path(source_exe) if source_exe else _running_exe()
     update_dir = src.parent if src.parent.name.lower().startswith("strictor-update-") else None
+    write_maintenance(data, "update")
     try:
         _wait_for_pid_exit(int(wait_pid or 0), timeout=20.0)
         _stop_agent(data)
-        # Wait briefly for the old GUI, then stop any remaining installed processes/agent.
+        # Wait briefly for the old GUI, then stop any remaining installed processes/agent/watchdog.
         _kill_installed_processes(inst, data)
         time.sleep(0.35)
         _kill_installed_processes(inst, data)
@@ -586,6 +575,7 @@ def run_update_worker(data_dir: Path | None = None, install: Path | None = None,
             pass
         return 1
     finally:
+        clear_maintenance(data)
         if update_dir is not None:
             _schedule_dir_delete(update_dir)
 
@@ -629,23 +619,27 @@ def run_uninstall_worker(data_dir: Path, install: Path | None, *, purge: bool = 
         os.chdir(str(Path(tempfile.gettempdir())))
     except Exception:  # noqa: BLE001
         pass
-    _wait_for_pid_exit(int(wait_pid or 0))
+    write_maintenance(data_dir, "uninstall")
     try:
-        res = uninstall(purge=bool(purge), data_dir=data_dir, install=install)
-    except Exception as exc:  # noqa: BLE001
-        _message_box(f"Не удалось удалить Strictor: {exc}", icon=_MB_ICONERROR)
+        _wait_for_pid_exit(int(wait_pid or 0))
+        try:
+            res = uninstall(purge=bool(purge), data_dir=data_dir, install=install)
+        except Exception as exc:  # noqa: BLE001
+            _message_box(f"Не удалось удалить Strictor: {exc}", icon=_MB_ICONERROR)
+            return 1
+        try:
+            if getattr(sys, "frozen", False):
+                _schedule_self_delete(_running_exe())
+        except Exception:  # noqa: BLE001
+            pass
+        if res.get("ok"):
+            extra = " Данные и API-ключ удалены." if (purge and res.get("purged")) else (" Правила, статистика и ключ сохранены." if not purge else " Данные удалить не удалось — удалите каталог вручную.")
+            _message_box("Strictor удалён с компьютера." + extra, icon=_MB_ICONINFORMATION)
+            return 0
+        _message_box("Файлы программы удалить не полностью — возможно, Strictor ещё запущен. Закройте его и повторите попытку.", icon=_MB_ICONWARNING)
         return 1
-    try:
-        if getattr(sys, "frozen", False):
-            _schedule_self_delete(_running_exe())
-    except Exception:  # noqa: BLE001
-        pass
-    if res.get("ok"):
-        extra = " Данные и API-ключ удалены." if (purge and res.get("purged")) else (" Правила, статистика и ключ сохранены." if not purge else " Данные удалить не удалось — удалите каталог вручную.")
-        _message_box("Strictor удалён с компьютера." + extra, icon=_MB_ICONINFORMATION)
-        return 0
-    _message_box("Файлы программы удалить не полностью — возможно, Strictor ещё запущен. Закройте его и повторите попытку.", icon=_MB_ICONWARNING)
-    return 1
+    finally:
+        clear_maintenance(data_dir)
 
 
 def spawn_uninstall_worker(purge: bool, data_dir: Path, install: Path | None = None) -> bool:

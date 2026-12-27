@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent / "strictor"
 CORE = ROOT / "core"
 
 # Top-level packages/modules core is allowed to import from outside `core`.
-CORE_ALLOWED_TOP_LEVEL = {"contract", "runtime_win", "media_win"}
+CORE_ALLOWED_TOP_LEVEL = {"contract", "runtime_win", "media_win", "locations"}
 
 
 def _imports(path: Path) -> list[tuple[int, str, tuple[str, ...]]]:
