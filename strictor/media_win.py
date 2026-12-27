@@ -20,8 +20,6 @@ silent audio sessions are ignored, so non-playing media never consumes limits.
 from __future__ import annotations
 
 import base64
-import ctypes
-import ctypes.wintypes as wt
 import json
 import logging
 import os
@@ -560,48 +558,25 @@ class WindowsMediaDetector:
             self._collector.close()
 
 
-def _send_media_appcommand(hwnd: int) -> bool:
-    """Fallback for players without SMTC: deliver the media play/pause app-command."""
-    if not IS_WINDOWS or not hwnd:
-        return False
-    try:
-        user32 = ctypes.WinDLL("user32", use_last_error=True)
-        WM_APPCOMMAND = 0x0319
-        APPCOMMAND_MEDIA_PLAY_PAUSE = 14
-        SMTO_ABORTIFHUNG = 0x0002
-        lparam = ctypes.c_size_t(APPCOMMAND_MEDIA_PLAY_PAUSE << 16)
-        result = ctypes.c_size_t(0)
-        user32.SendMessageTimeoutW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM, wt.UINT, wt.UINT, ctypes.POINTER(ctypes.c_size_t)]
-        user32.SendMessageTimeoutW.restype = wt.LPARAM
-        ok = user32.SendMessageTimeoutW(wt.HWND(hwnd), WM_APPCOMMAND, wt.WPARAM(hwnd), wt.LPARAM(lparam.value), SMTO_ABORTIFHUNG, 400, ctypes.byref(result))
-        return bool(ok)
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def pause_media(info: MediaPlaybackInfo) -> bool:
-    """Pause the given playing media stream. Safe to call repeatedly."""
-    if info is None:
+    """Pause the given playing media stream through its SMTC session.
+
+    Only the session-specific SMTC command is safe: a WM_APPCOMMAND media
+    play/pause message is a global toggle on Windows and can resume another,
+    already paused player (e.g. Telegram), so media without an SMTC session is
+    left to the overlay/grace flow instead.  Safe to call repeatedly.
+    """
+    if info is None or not IS_WINDOWS:
         return False
-    if info.app_id and IS_WINDOWS:
-        rc, out = _run_powershell(_SMTC_PAUSE_SCRIPT, env={"STRICTOR_PAUSE_APP_ID": info.app_id}, timeout=3.5)
-        try:
-            paused = int(out.strip().splitlines()[-1]) if out.strip() else 0
-        except ValueError:
-            paused = 0
-        if rc == 0 and paused > 0:
-            return True
-    hwnd = int(info.hwnd or 0)
-    if not hwnd and info.pid:
-        try:
-            from .runtime_win import find_app_window_for_pid
-            win = find_app_window_for_pid(info.pid)
-            hwnd = int(getattr(win, "hwnd", 0) or 0) if win is not None else 0
-        except Exception:  # noqa: BLE001
-            hwnd = 0
-    if hwnd:
-        return _send_media_appcommand(hwnd)
-    return False
+    app_id = str(info.app_id or "")
+    if not app_id:
+        return False
+    rc, out = _run_powershell(_SMTC_PAUSE_SCRIPT, env={"STRICTOR_PAUSE_APP_ID": app_id}, timeout=3.5)
+    try:
+        paused = int(out.strip().splitlines()[-1]) if out.strip() else 0
+    except ValueError:
+        paused = 0
+    return rc == 0 and paused > 0
 
 
 _detector_lock = threading.Lock()

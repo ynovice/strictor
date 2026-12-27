@@ -10,6 +10,7 @@ from strictor.media_win import (
     WindowsMediaDetector,
     app_id_matches_process,
     merge_media_sources,
+    pause_media,
 )
 from strictor.runtime_win import WindowInfo
 from strictor.store import default_policy
@@ -144,6 +145,49 @@ def test_detector_only_reports_sustained_playing_audio_and_drops_it_when_silent(
     smtc["items"] = [{"app_id": "SpotifyAB.SpotifyMusic_x!Spotify", "status": 4, "title": "Song", "artist": "Artist"}]
     items = d.active_media()
     assert len(items) == 1 and items[0].title == "Song" and items[0].artist == "Artist"
+
+
+def test_pause_media_pauses_only_the_matching_smtc_session(monkeypatch):
+    import strictor.media_win as mw
+
+    calls = []
+    monkeypatch.setattr(
+        mw, "_run_powershell",
+        lambda script, *, env=None, timeout=3.0: calls.append((script, env)) or (0, "1"),
+    )
+    info = MediaPlaybackInfo(app_id="Telegram.TelegramDesktop.abc", process="Telegram.exe", pid=1, hwnd=2)
+    assert pause_media(info) is True
+    assert calls == [(mw._SMTC_PAUSE_SCRIPT, {"STRICTOR_PAUSE_APP_ID": "Telegram.TelegramDesktop.abc"})]
+
+
+def test_pause_media_without_smtc_never_sends_global_play_pause_toggle(monkeypatch):
+    import strictor.media_win as mw
+
+    calls = []
+    monkeypatch.setattr(
+        mw, "_run_powershell",
+        lambda script, *, env=None, timeout=3.0: calls.append(script) or (0, "1"),
+    )
+    # A browser WebGL game produces audio without an SMTC session. Sending
+    # WM_APPCOMMAND play/pause would globally toggle another paused player
+    # (e.g. Telegram), so unpausable media must be left alone.
+    assert not hasattr(mw, "_send_media_appcommand")
+    info = MediaPlaybackInfo(process="chrome.exe", pid=6968, hwnd=555, source="audio")
+    assert pause_media(info) is False
+    assert calls == []
+
+
+def test_pause_media_does_not_fall_back_to_toggle_when_smtc_not_paused(monkeypatch):
+    import strictor.media_win as mw
+
+    calls = []
+    monkeypatch.setattr(
+        mw, "_run_powershell",
+        lambda script, *, env=None, timeout=3.0: calls.append(script) or (0, "0"),
+    )
+    info = MediaPlaybackInfo(app_id="Telegram.TelegramDesktop.abc", process="Telegram.exe", hwnd=2)
+    assert pause_media(info) is False
+    assert len(calls) == 1
 
 
 def test_media_classifier_uses_metadata_and_active_categories_only():
