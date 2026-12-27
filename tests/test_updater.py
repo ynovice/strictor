@@ -274,6 +274,7 @@ def test_run_update_worker_replaces_exe_and_launches_new_version(tmp_path, monke
     monkeypatch.setattr(installer, "autostart_enabled", lambda: True)
     monkeypatch.setattr(installer, "cleanup_update_temp_dirs", lambda keep=None: calls.append(("cleanup", keep)))
     monkeypatch.setattr(installer, "create_shortcuts", lambda autostart=True: calls.append(("shortcuts", autostart)) or {"autostart": True})
+    monkeypatch.setattr(installer, "register_installed_app", lambda install=None, version=None: calls.append(("register", install)) or True)
     monkeypatch.setattr(installer, "launch_installed", lambda: calls.append(("launch", None)) or True)
     monkeypatch.setattr(installer, "_schedule_dir_delete", lambda d, delay_seconds=4: calls.append(("schedule_delete", d)))
     data = tmp_path / "data"
@@ -283,7 +284,7 @@ def test_run_update_worker_replaces_exe_and_launches_new_version(tmp_path, monke
     assert (inst / "Strictor.exe").read_bytes() == b"NEW EXE"
     assert [p.name for p in inst.iterdir()] == ["Strictor.exe"]
     assert ("wait", 1234) in calls and ("stop_agent", data) in calls and ("kill", inst) in calls
-    assert ("shortcuts", True) in calls and ("launch", None) in calls
+    assert ("shortcuts", True) in calls and ("register", inst) in calls and ("launch", None) in calls
     # worker exits with 0 and doesn't leave extra files in install dir
     assert not any(p.name.endswith(".new") for p in inst.iterdir())
 
