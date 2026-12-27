@@ -5,6 +5,7 @@ from datetime import datetime
 from PIL import Image
 
 from strictor.config import default_config
+from strictor.core.classifier import Verdict
 from strictor.deepseek import DeepSeekError
 from strictor.media_win import MediaPlaybackInfo
 from strictor.monitor import Monitor
@@ -443,6 +444,131 @@ def test_background_telegram_music_is_classified_even_on_trusted_work_window(tmp
     st = m.get_status()
     assert st["state"] == "blocked" and st["category"] == "music" and st["process"] == "Telegram.exe"
     assert usage.seconds_between(("music",), 0, clock.t + 100) == 0.0
+
+
+def _chrome_game_media():
+    return MediaPlaybackInfo(
+        app_id="", process="chrome.exe", pid=6968, hwnd=555, title="", artist="",
+        window_title="Игра Hill Climb Racing - Играть Онлайн! - Google Chrome", source="audio",
+    )
+
+
+def _leisure_media_verdict(category="entertainment", activity="Воспроизведение аудио в браузере Chrome"):
+    return lambda media, policy, now: Verdict(category, activity, 0.95, "причина", ts=now)
+
+
+def test_media_block_minimize_grace_defers_reblock_even_when_pause_fails(tmp_path, monkeypatch):
+    import strictor.core.monitor as monitor_mod
+
+    monkeypatch.setattr(monitor_mod, "minimize_window", lambda hwnd: True)
+    fg = {"win": WindowInfo(hwnd=1, pid=4242, process="code.exe", title="main.py — Visual Studio Code")}
+    media = _chrome_game_media()
+    classified = []
+    paused = []
+    client = FakeClient([])
+
+    def classify(media, policy, now):
+        classified.append(now)
+        return _leisure_media_verdict()(media, policy, now)
+
+    m, _, _, _, blocks, clock, _ = make_monitor(
+        tmp_path, client, fg=fg, media_fn=lambda: [media], classify_media_fn=classify,
+        pause_media_fn=lambda info: paused.append(info) or False,
+    )
+    t0 = clock.t
+    m._tick()
+    assert client.calls == [] and len(classified) == 1
+    assert len(blocks) == 1 and blocks[0]["background_media"] is True
+    # The media-only violation carries the owning app window (found via the browser parent process).
+    assert blocks[0]["window"] == {
+        "hwnd": 555, "pid": 6968, "process": "chrome.exe",
+        "title": "Игра Hill Climb Racing - Играть Онлайн! - Google Chrome",
+    }
+    assert paused == [media]
+    m.overlay_closed("minimize")
+    clock.t = t0 + 1.0
+    m._tick()
+    # Unpausable playback must not pop the overlay back within the minimize grace period.
+    assert len(blocks) == 1 and len(classified) == 1
+    clock.t = t0 + 10.5  # > overlay.recheck_delay_seconds (10)
+    m._tick()
+    assert len(blocks) == 2 and blocks[1]["background_media"] is True
+
+
+def test_foreground_block_minimize_grace_covers_same_app_media(tmp_path, monkeypatch):
+    import strictor.core.monitor as monitor_mod
+
+    monkeypatch.setattr(monitor_mod, "minimize_window", lambda hwnd: True)
+    title = "Игра Hill Climb Racing - Играть Онлайн! - Google Chrome"
+    fg = {"win": WindowInfo(hwnd=555, pid=24512, process="chrome.exe", title=title)}
+    media = _chrome_game_media()
+    client = FakeClient([payload("gaming", 0.95, activity="игра")])
+    media_calls = []
+    m, _, _, _, blocks, clock, _ = make_monitor(
+        tmp_path, client, fg=fg, media_fn=lambda: [media],
+        classify_media_fn=lambda media, policy, now: media_calls.append(now) or _leisure_media_verdict()(media, policy, now),
+        pause_media_fn=lambda info: False,
+    )
+    t0 = clock.t
+    m._tick()
+    # One tick triggers one block: the foreground violation wins and the media tick is skipped.
+    assert len(blocks) == 1 and "background_media" not in blocks[0]
+    assert client.calls == ["classify"] and media_calls == []
+    m.overlay_closed("minimize")
+    clock.t = t0 + 1.0
+    m._tick()
+    # Background audio of the dismissed app does not immediately re-block during grace.
+    assert len(blocks) == 1 and media_calls == []
+    assert m.get_status()["state"] == "grace"
+    clock.t = t0 + 11.0
+    m._tick()
+    assert len(blocks) == 2 and "background_media" not in blocks[1]
+
+
+def test_media_block_minimize_grace_covers_owner_window_foreground(tmp_path, monkeypatch):
+    import strictor.core.monitor as monitor_mod
+
+    monkeypatch.setattr(monitor_mod, "minimize_window", lambda hwnd: True)
+    title = "Игра Hill Climb Racing - Играть Онлайн! - Google Chrome"
+    fg = {"win": WindowInfo(hwnd=1, pid=4242, process="code.exe", title="main.py — Visual Studio Code")}
+    media = _chrome_game_media()
+    client = FakeClient([payload("gaming", 0.95, activity="игра")])
+    m, _, _, _, blocks, clock, _ = make_monitor(
+        tmp_path, client, fg=fg, media_fn=lambda: [media],
+        classify_media_fn=_leisure_media_verdict(), pause_media_fn=lambda info: False,
+    )
+    t0 = clock.t
+    m._tick()
+    assert len(blocks) == 1 and blocks[0]["background_media"] is True and client.calls == []
+    m.overlay_closed("minimize")
+    clock.t = t0 + 1.0
+    fg["win"] = WindowInfo(hwnd=555, pid=24512, process="chrome.exe", title=title)
+    m._tick()
+    assert len(blocks) == 1 and client.calls == []
+    assert m.get_status()["state"] == "grace"
+    clock.t = t0 + 11.0
+    m._tick()
+    assert len(blocks) == 2 and "background_media" not in blocks[1]
+    assert client.calls == ["classify"]
+
+
+def test_one_tick_never_overwrites_foreground_block_with_media_block(tmp_path, monkeypatch):
+    import strictor.core.monitor as monitor_mod
+
+    monkeypatch.setattr(monitor_mod, "minimize_window", lambda hwnd: True)
+    fg = {"win": WindowInfo(hwnd=555, pid=24512, process="chrome.exe", title="Игра Hill Climb Racing - Google Chrome")}
+    client = FakeClient([payload("gaming", 0.95, activity="игра")])
+    media_calls = []
+    m, _, _, _, blocks, _, _ = make_monitor(
+        tmp_path, client, fg=fg, media_fn=lambda: [_track()],
+        classify_media_fn=lambda media, policy, now: media_calls.append(now) or _leisure_media_verdict("music")(media, policy, now),
+        pause_media_fn=lambda info: False,
+    )
+    m._tick()
+    assert len(blocks) == 1
+    assert "background_media" not in blocks[0]
+    assert blocks[0]["window"]["hwnd"] == 555
+    assert media_calls == []
 
 
 def test_playing_media_accrues_limits_and_blocks_when_exhausted(tmp_path, monkeypatch):

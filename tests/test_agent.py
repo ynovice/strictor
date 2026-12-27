@@ -222,6 +222,13 @@ def test_browser_kill_closes_tab_only_and_falls_back_to_minimize(demo, monkeypat
     assert not any(c[0] == "terminate" for c in calls)
     assert agent.monitor.closed[-1] == "minimize"
 
+    # Explicit "minimize" also minimizes the offending app window (e.g. a background-media owner).
+    calls.clear()
+    agent._overlay_req = {"window": {"hwnd": 77, "pid": 88, "process": "chrome.exe", "title": "Игра"}, "background_media": True}
+    agent._on_overlay_action("minimize")
+    assert ("minimize", 77) in calls
+    assert agent.monitor.closed[-1] == "minimize"
+
 
 def test_demo_chat_applies_immediately_with_strict_warning(demo):
     r = demo.chat(

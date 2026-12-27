@@ -157,6 +157,41 @@ def get_foreground_window() -> WindowInfo | None:
     return WindowInfo(hwnd=int(hwnd), pid=int(pid.value), process=proc, title=title, class_name=class_name)
 
 
+def find_app_window_for_pid(pid: int) -> WindowInfo | None:
+    """Find the visible top-level window of the app that owns ``pid``.
+
+    Multi-process apps (browsers, Electron) perform work such as audio playback
+    in helper child processes that have no window of their own; the app window
+    belongs to the root process.  Check the process itself, then walk up
+    ancestors of the same executable family until a window is found.
+    """
+    if not IS_WINDOWS or not pid:
+        return None
+    win = find_window_for_pid(pid)
+    if win is not None:
+        return win
+    try:
+        proc = psutil.Process(int(pid))
+        family = (proc.name() or "").strip().lower()
+        if not family:
+            return None
+        seen = {proc.pid}
+        for _ in range(8):
+            parent = proc.parent()
+            if parent is None or parent.pid <= 0 or parent.pid in seen:
+                break
+            seen.add(parent.pid)
+            if (parent.name() or "").strip().lower() != family:
+                break
+            win = find_window_for_pid(parent.pid)
+            if win is not None:
+                return win
+            proc = parent
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
 def find_window_for_pid(pid: int) -> WindowInfo | None:
     """Find the main visible top-level window belonging to a process."""
     if not IS_WINDOWS or not pid:

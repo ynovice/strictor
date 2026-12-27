@@ -9,7 +9,9 @@ is classified and accounted for.  Two sources are combined:
   and track metadata (title/artist/album/app id).
 * WASAPI audio sessions (pycaw) give the actual process producing sound, which
   also covers players that do not publish SMTC metadata and lets us attach a
-  real process/window to a playing SMTC session.
+  real process/window to a playing SMTC session.  Helper processes without a
+  window of their own (browsers' audio service) are mapped to the owning app
+  window through their same-executable parent process.
 
 Only actively playing media is returned: paused/stopped media sessions and
 silent audio sessions are ignored, so non-playing media never consumes limits.
@@ -547,8 +549,8 @@ class WindowsMediaDetector:
         lookup = self._window_lookup
         if lookup is None:
             try:
-                from .runtime_win import find_window_for_pid
-                lookup = find_window_for_pid
+                from .runtime_win import find_app_window_for_pid
+                lookup = find_app_window_for_pid
             except Exception:  # noqa: BLE001
                 lookup = None
         return merge_media_sources(smtc, audio, window_lookup=lookup)
@@ -592,8 +594,8 @@ def pause_media(info: MediaPlaybackInfo) -> bool:
     hwnd = int(info.hwnd or 0)
     if not hwnd and info.pid:
         try:
-            from .runtime_win import find_window_for_pid
-            win = find_window_for_pid(info.pid)
+            from .runtime_win import find_app_window_for_pid
+            win = find_app_window_for_pid(info.pid)
             hwnd = int(getattr(win, "hwnd", 0) or 0) if win is not None else 0
         except Exception:  # noqa: BLE001
             hwnd = 0
