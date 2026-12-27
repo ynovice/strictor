@@ -7,10 +7,13 @@ The downloaded ``Strictor.exe`` installs itself into
 * creates the Start menu shortcut (only «Strictor»; a legacy «Удалить Strictor»
   shortcut from older versions is removed) and the autostart shortcut in the
   user's Startup folder;
-* uninstall removes shortcuts, stops the background agent and deletes the
-  program files (optionally the user's data directory as well).
-
-No Windows registry keys are written.
+* writes one per-user registry key,
+  ``HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Strictor``,
+  so Windows lists Strictor in «Installed apps». The key has no
+  ``UninstallString``/``QuietUninstallString``, so Windows has no command to
+  remove the app and offers no uninstall button;
+* uninstall removes shortcuts and the registry key, stops the background agent
+  and deletes the program files (optionally the user's data directory as well).
 """
 from __future__ import annotations
 
@@ -24,7 +27,12 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .. import APP_NAME, __version__
+
 EXE_NAME = "Strictor.exe"
+UNINSTALL_REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Strictor"
+UNINSTALL_COMMAND_VALUES = ("UninstallString", "QuietUninstallString")
+PUBLISHER_NAME = "ynovice"
 _SHORTCUT_PS = r"""
 $ErrorActionPreference = 'Stop'
 $shell = New-Object -ComObject WScript.Shell
@@ -176,6 +184,106 @@ def set_autostart(enabled: bool) -> bool:
         return False
 
 
+def _wow64_flag() -> int:
+    import winreg
+
+    return getattr(winreg, "KEY_WOW64_64KEY", 0)
+
+
+def _read_reg_value(name: str, path: str = UNINSTALL_REG_KEY) -> Any:
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_READ | _wow64_flag()) as key:
+            return winreg.QueryValueEx(key, name)[0]
+    except (ImportError, OSError):
+        return None
+
+
+def _write_reg_values(path: str, values: dict[str, Any], remove: tuple[str, ...] = ()) -> None:
+    import winreg
+
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_SET_VALUE | _wow64_flag()) as key:
+        for name, value in values.items():
+            kind = winreg.REG_DWORD if isinstance(value, int) else winreg.REG_SZ
+            winreg.SetValueEx(key, name, 0, kind, value)
+        for name in remove:
+            try:
+                winreg.DeleteValue(key, name)
+            except FileNotFoundError:
+                pass
+
+
+def _delete_reg_key(path: str = UNINSTALL_REG_KEY) -> None:
+    import winreg
+
+    winreg.DeleteKeyEx(winreg.HKEY_CURRENT_USER, path, _wow64_flag(), 0)
+
+
+def _install_dir_size_kb(directory: Path) -> int:
+    total = 0
+    try:
+        for entry in directory.iterdir():
+            try:
+                if entry.is_file():
+                    total += entry.stat().st_size
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return max(1, (total + 1023) // 1024) if total else 0
+
+
+def uninstall_entry_values(
+    install: Path | None = None, *, version: str | None = None, install_date: str | None = None
+) -> dict[str, Any]:
+    """Registry values for the Windows «Installed apps» entry of the current install.
+
+    There is deliberately no UninstallString/QuietUninstallString: Windows knows
+    the program is installed, but has no command to remove it from the UI.
+    """
+    inst = Path(install) if install else install_dir()
+    exe = inst / EXE_NAME
+    if install_date is None:
+        existing = _read_reg_value("InstallDate")
+        if isinstance(existing, str) and len(existing) == 8 and existing.isdigit():
+            install_date = existing
+        else:
+            install_date = time.strftime("%Y%m%d")
+    return {
+        "DisplayName": APP_NAME,
+        "DisplayVersion": version or __version__,
+        "Publisher": PUBLISHER_NAME,
+        "DisplayIcon": f"{exe},0",
+        "InstallLocation": str(inst),
+        "EstimatedSize": _install_dir_size_kb(inst),
+        "InstallDate": install_date,
+        "NoModify": 1,
+        "NoRemove": 1,
+    }
+
+
+def register_installed_app(install: Path | None = None, *, version: str | None = None) -> bool:
+    """Create or refresh the per-user «Installed apps» entry; never raises."""
+    try:
+        values = uninstall_entry_values(install, version=version)
+        _write_reg_values(UNINSTALL_REG_KEY, values, remove=UNINSTALL_COMMAND_VALUES)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def unregister_installed_app() -> bool:
+    """Remove the «Installed apps» entry; never raises."""
+    try:
+        _delete_reg_key()
+        return True
+    except FileNotFoundError:
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _kill_installed_processes(inst: Path, data: Path) -> None:
     try:
         import psutil
@@ -235,6 +343,7 @@ def install_from_running_exe(autostart: bool = True) -> dict[str, Any]:
                 except OSError:
                     pass
     links = create_shortcuts(autostart=autostart)
+    register_installed_app(inst)
     return {
         "install_dir": str(inst),
         "exe": str(dst),
@@ -298,6 +407,7 @@ def uninstall(purge: bool = False, data_dir: Path | None = None, install: Path |
     _stop_agent(data)
     _kill_installed_processes(inst, data)
     time.sleep(0.5)
+    unregister_installed_app()
     try:
         shutil.rmtree(start_menu_folder(), ignore_errors=True)
     except Exception:  # noqa: BLE001
@@ -465,6 +575,7 @@ def run_update_worker(data_dir: Path | None = None, install: Path | None = None,
         except Exception:  # noqa: BLE001
             # The shortcuts point to the same installed path, so they stay valid even if re-create fails.
             pass
+        register_installed_app(inst)
         if not launch_installed():
             raise RuntimeError("Новый Strictor установлен, но не удалось его запустить. Откройте Strictor из меню «Пуск».")
         return 0
@@ -580,7 +691,7 @@ def run_uninstall_interactive(data_dir: Path | None = None) -> int:
         return 1
     data = Path(data_dir) if data_dir else default_data_dir()
     if _message_box(
-        "Удалить Strictor с этого компьютера?\n\nЯрлыки в меню «Пуск», автозапуск и файлы программы будут удалены.",
+        "Удалить Strictor с этого компьютера?\n\nЯрлыки в меню «Пуск», автозапуск, запись в списке установленных программ и файлы программы будут удалены.",
         icon=_MB_ICONQUESTION, yesno=True,
     ) != _IDYES:
         return 0
