@@ -128,6 +128,17 @@ class CacheEntry:
     ttl: float
 
 
+@dataclass
+class _GracePeriod:
+    """Post-minimize grace for the violation that was just dismissed."""
+
+    key: tuple[str, str]
+    foreground_key: tuple[str, str] | None
+    media_process: str
+    window_hwnd: int
+    until: float
+
+
 def compute_ttl(verdict: Verdict, process: str, cfg: dict[str, Any], policy: dict[str, Any] | None = None) -> float:
     mon = cfg["monitor"]
     cat = verdict.category
@@ -210,8 +221,10 @@ class Monitor(threading.Thread):
         self._last_key: tuple[str, str] | None = None
         self._last_tick: float | None = None
         self._last_block_key: tuple[str, str] | None = None
-        self._grace_key: tuple[str, str] | None = None
-        self._grace_until: float = 0.0
+        self._last_block_foreground_key: tuple[str, str] | None = None
+        self._last_block_process: str = ""
+        self._last_block_hwnd: int = 0
+        self._grace: _GracePeriod | None = None
         self._session_starts: dict[str, float] = {}
         self._last_leisure_ts: dict[str, float] = {}
         self._foreground_accrued_cat: str | None = None
@@ -320,24 +333,50 @@ class Monitor(threading.Thread):
         self.overlay_active.clear()
         now = self._clock()
         if action == "minimize" and self._last_block_key is not None:
-            self._grace_key = self._last_block_key
             delay = 10.0
             try:
                 delay = float(self.store.get_state().config["overlay"]["recheck_delay_seconds"])
             except Exception:  # noqa: BLE001
                 pass
-            self._grace_until = now + delay
+            self._grace = _GracePeriod(
+                key=self._last_block_key,
+                foreground_key=self._last_block_foreground_key,
+                media_process=self._last_block_process,
+                window_hwnd=self._last_block_hwnd,
+                until=now + delay,
+            )
             self._set_status(
                 state="grace", detail_code="recheck", decision="", reason_code="grace", reason_params={},
                 recheck_seconds=int(delay),
             )
         else:
-            if action == "kill" and self._grace_key == self._last_block_key:
-                self._grace_key = None
+            if action == "kill" and self._grace is not None and self._grace.key == self._last_block_key:
+                self._grace = None
             self._set_status(
                 state="monitoring", detail_code=None, decision="", reason_code="", reason_params={},
                 remaining_seconds=None, recheck_seconds=None,
             )
+
+    def _active_grace(self, now: float) -> _GracePeriod | None:
+        grace = self._grace
+        if grace is not None and now >= grace.until:
+            self._grace = None
+            return None
+        return grace
+
+    def _grace_covers_media(self, grace: _GracePeriod, media: Any) -> bool:
+        if grace.window_hwnd:
+            try:
+                hwnd = int(self._media_get(media, "hwnd", 0) or 0)
+            except (TypeError, ValueError):
+                hwnd = 0
+            if hwnd and hwnd == grace.window_hwnd:
+                return True
+        if grace.media_process:
+            proc = process_key(self._media_process(media))
+            if proc and proc == grace.media_process:
+                return True
+        return self._media_cache_key(media) == grace.key
 
     def stop(self) -> None:
         self.stop_event.set()
@@ -574,13 +613,14 @@ class Monitor(threading.Thread):
         self._categories_sig = cats_sig
 
         self._foreground_accrued_cat = None
-        self._tick_foreground(now, cfg, policy)
+        if self._tick_foreground(now, cfg, policy):
+            return
         # Playing media is classified and accounted independently of the foreground
         # window: even when the foreground app is trusted, Strictor itself, idle or
         # locked, background music/video keeps counting and is blocked by the same policy.
         self._tick_media(now, cfg, policy)
 
-    def _tick_foreground(self, now: float, cfg: dict[str, Any], policy: dict[str, Any]) -> None:
+    def _tick_foreground(self, now: float, cfg: dict[str, Any], policy: dict[str, Any]) -> bool:
         win = self._foreground_fn()
         if win is None:
             self._last_tick = None
@@ -589,14 +629,14 @@ class Monitor(threading.Thread):
                 decision="", reason_code="", reason_params={}, remaining_seconds=None, metrics=None,
                 idle_seconds=None,
             )
-            return
+            return False
         if win.pid == os.getpid() or _is_ignored_window(win):
             # Strictor's own windows, the Windows task switcher and Quick Settings
             # are transparent to the monitor: keep the previous real check result
             # instead of showing these windows as the last check.
             self._last_key = None
             self._last_tick = None
-            return
+            return False
         if self._locked_fn() or (win.process or "").lower() in ("lockapp.exe", "logonui.exe"):
             self._last_tick = None
             self._set_status(
@@ -604,7 +644,7 @@ class Monitor(threading.Thread):
                 category="", decision="", reason_code="", reason_params={}, remaining_seconds=None,
                 metrics=None, idle_seconds=None,
             )
-            return
+            return False
         idle = self._idle_fn()
         if idle >= float(cfg["monitor"]["idle_threshold_seconds"]):
             self._last_tick = None
@@ -613,24 +653,23 @@ class Monitor(threading.Thread):
                 category="", decision="", reason_code="", reason_params={}, remaining_seconds=None,
                 metrics=None, idle_seconds=int(idle),
             )
-            return
+            return False
 
         proc_l = (win.process or "").lower()
         norm_title = normalize_title(win.title)
         key = (proc_l, norm_title)
 
         # Grace period after minimize: re-check this window after recheck_delay_seconds.
-        if self._grace_key == key:
-            if now < self._grace_until:
-                self._last_tick = None
-                left = max(0, int(round(self._grace_until - now)))
-                self._set_status(
-                    state="grace", detail_code="recheck", process=win.process, title=win.title, activity="",
-                    category="", decision="", reason_code="grace", reason_params={}, remaining_seconds=None,
-                    source="", metrics=None, idle_seconds=None, recheck_seconds=left,
-                )
-                return
-            self._grace_key = None
+        grace = self._active_grace(now)
+        if grace is not None and grace.foreground_key == key:
+            self._last_tick = None
+            left = max(0, int(round(grace.until - now)))
+            self._set_status(
+                state="grace", detail_code="recheck", process=win.process, title=win.title, activity="",
+                category="", decision="", reason_code="grace", reason_params={}, remaining_seconds=None,
+                source="", metrics=None, idle_seconds=None, recheck_seconds=left,
+            )
+            return False
 
         # Process activity gate: CPU > threshold OR RAM > threshold.
         try:
@@ -649,7 +688,7 @@ class Monitor(threading.Thread):
                     "cpu": float(cpu), "rss_mb": float(rss), "min_cpu": min_cpu, "min_rss_mb": min_rss,
                 }, idle_seconds=None, recheck_seconds=None,
             )
-            return
+            return False
 
         # Trusted local work/Windows apps never hit the API.  Names match
         # case-insensitively and ignore the optional ".exe" suffix.
@@ -683,7 +722,7 @@ class Monitor(threading.Thread):
                         idle_seconds=None, recheck_seconds=None,
                     )
                     self._trigger_block(decision, win, v, key, now, offline=True, policy=policy)
-                    return
+                    return True
 
         assert verdict is not None
         cat = verdict.category
@@ -724,7 +763,7 @@ class Monitor(threading.Thread):
                     recheck_seconds=None,
                 )
                 self._trigger_block(decision, win, verdict, key, now, offline=False, policy=policy)
-                return
+                return True
 
         if not accruing:
             self._last_tick = None
@@ -738,8 +777,9 @@ class Monitor(threading.Thread):
             reason_code=decision.reason_code, reason_params=decision.params,
             remaining_seconds=decision.remaining_seconds, metrics=None, idle_seconds=None, recheck_seconds=None,
         )
+        return False
 
-    def _tick_media(self, now: float, cfg: dict[str, Any], policy: dict[str, Any]) -> None:
+    def _tick_media(self, now: float, cfg: dict[str, Any], policy: dict[str, Any]) -> bool:
         active = self._active_media()
         valid: list[Any] = []
         for media in active:
@@ -751,9 +791,12 @@ class Monitor(threading.Thread):
             if pid == os.getpid() or process_key(proc) == "strictor":
                 continue
             valid.append(media)
+        grace = self._active_grace(now)
+        if grace is not None:
+            valid = [media for media in valid if not self._grace_covers_media(grace, media)]
         if not valid:
             self._media_last_tick.clear()
-            return
+            return False
         active_pairs = [(media, self._media_cache_key(media)) for media in valid]
         active_keys = {mkey for _media, mkey in active_pairs}
         for old_key in list(self._media_last_tick):
@@ -793,7 +836,7 @@ class Monitor(threading.Thread):
                         idle_seconds=None, recheck_seconds=None,
                     )
                     self._trigger_block(decision, win, v, mkey, now, offline=True, policy=policy, media=media)
-                    return
+                    return True
 
             assert verdict is not None
             cat = verdict.category
@@ -835,7 +878,7 @@ class Monitor(threading.Thread):
                         recheck_seconds=None,
                     )
                     self._trigger_block(decision, win, verdict, mkey, now, offline=False, policy=policy, media=media)
-                    return
+                    return True
             self._set_status(
                 state="monitoring", detail_code=None, process=win.process, title=win.title,
                 activity=verdict.activity, category=cat, confidence=verdict.confidence,
@@ -843,14 +886,30 @@ class Monitor(threading.Thread):
                 reason_code=decision.reason_code, reason_params=decision.params,
                 remaining_seconds=decision.remaining_seconds, metrics=None, idle_seconds=None, recheck_seconds=None,
             )
+        return False
 
     def _trigger_block(self, decision: Decision, win: Any, verdict: Verdict, key: tuple[str, str], now: float, *, offline: bool,
                        policy: dict[str, Any] | None = None, media: Any = None) -> None:
         if self.stop_event.is_set():
             return
         self._last_block_key = key
-        self._blocked_media = []
         is_media = media is not None
+        if is_media:
+            media_proc = self._media_process(media)
+            self._last_block_process = process_key(media_proc)
+            try:
+                self._last_block_hwnd = int(self._media_get(media, "hwnd", 0) or 0)
+            except (TypeError, ValueError):
+                self._last_block_hwnd = 0
+            window_title = normalize_title(str(self._media_get(media, "window_title", "") or ""))
+            self._last_block_foreground_key = (
+                ((media_proc or "").strip().lower(), window_title) if media_proc and window_title else None
+            )
+        else:
+            self._last_block_process = process_key(win.process)
+            self._last_block_hwnd = int(getattr(win, "hwnd", 0) or 0)
+            self._last_block_foreground_key = key
+        self._blocked_media = []
         if is_media:
             # Stop playback immediately; do not minimize the foreground app for a
             # background-media violation.  The app keeps running, only its playback pauses.

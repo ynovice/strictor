@@ -269,6 +269,8 @@ class Agent:
                 minimize_window(hwnd)
                 final_action = "minimize"
         else:
+            if hwnd:
+                minimize_window(hwnd)
             final_action = "minimize"
             self.usage.log_event("overlay_minimize", app=proc, title=win.get("title"), ts=self.clock())
         self._do_close_overlay()
