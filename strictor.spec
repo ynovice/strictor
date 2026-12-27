@@ -1,11 +1,17 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Single-file windowed Strictor.exe: desktop UI + embedded installer/uninstaller + background agent.
+# The neutral-named watchdog (RuntimeHost.exe) must be built first with runtimehost.spec;
+# it is bundled as a data file and extracted next to Strictor.exe at runtime.
 
 a = Analysis(
     ['strictor_entry.py'],
     pathex=[],
     binaries=[],
-    datas=[('assets', 'assets'), ('strictor/gui/web', 'strictor/gui/web')],
+    datas=[
+        ('assets', 'assets'),
+        ('strictor/gui/web', 'strictor/gui/web'),
+        ('build/watchdog/RuntimeHost.exe', 'runtimehost'),
+    ],
     hiddenimports=['webview', 'pystray', 'PIL', 'tkinter', 'psutil', 'strictor.media_win', 'comtypes', 'comtypes.client', 'pycaw', 'pycaw.utils', 'pycaw.api.endpointvolume', 'pycaw.api.audiopolicy', 'pycaw.constants'],
     hookspath=[],
     hooksconfig={},

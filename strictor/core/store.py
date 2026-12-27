@@ -15,6 +15,19 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
+from ..locations import (
+    CACHE_FILE as _CACHE_FILE,
+    CONFIG_FILE as _CONFIG_FILE,
+    CONFIG_SIG as _CONFIG_SIG,
+    KEY_FILE as _KEY_FILE,
+    LOCK_FILE as _LOCK_FILE,
+    PENDING_FILE as _PENDING_FILE,
+    POLICY_FILE as _POLICY_FILE,
+    RUNTIME_FILE as _RUNTIME_FILE,
+    SECRETS_FILE as _SECRETS_FILE,
+    TOKEN_FILE as _TOKEN_FILE,
+    is_configured as _state_is_configured,
+)
 from .categories import ensure_policy_categories
 from .config import (
     ConfigError,
@@ -50,16 +63,16 @@ class ConfigStoreError(Exception):
 
 
 class StateStore:
-    CONFIG_FILE = "strictor.toml"
-    CONFIG_SIG = "strictor.toml.sig"
-    POLICY_FILE = "policy.json"
-    RUNTIME_FILE = "runtime.json"
-    PENDING_FILE = "pending.json"
-    CACHE_FILE = "cache.json"
-    SECRETS_FILE = "secrets.dat"
-    KEY_FILE = "integrity.key"
-    TOKEN_FILE = "ipc.token"
-    LOCK_FILE = "state.lock"
+    CONFIG_FILE = _CONFIG_FILE
+    CONFIG_SIG = _CONFIG_SIG
+    POLICY_FILE = _POLICY_FILE
+    RUNTIME_FILE = _RUNTIME_FILE
+    PENDING_FILE = _PENDING_FILE
+    CACHE_FILE = _CACHE_FILE
+    SECRETS_FILE = _SECRETS_FILE
+    KEY_FILE = _KEY_FILE
+    TOKEN_FILE = _TOKEN_FILE
+    LOCK_FILE = _LOCK_FILE
 
     def __init__(self, data_dir: str | os.PathLike[str]):
         self.data_dir = Path(data_dir)
@@ -206,8 +219,7 @@ class StateStore:
 
     # -------------------------------------------------------------- lifecycle
     def is_configured(self) -> bool:
-        needed = [self.CONFIG_FILE, self.CONFIG_SIG, self.POLICY_FILE, self.RUNTIME_FILE, self.SECRETS_FILE]
-        return all(self._p(n).exists() for n in needed)
+        return _state_is_configured(self.data_dir)
 
     def has_any_config_file(self) -> bool:
         return any(self._p(n).exists() for n in (self.CONFIG_FILE, self.CONFIG_SIG, self.POLICY_FILE, self.RUNTIME_FILE, self.SECRETS_FILE))

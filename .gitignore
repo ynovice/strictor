@@ -10,6 +10,7 @@ build/
 dist/
 *.spec
 !strictor.spec
+!runtimehost.spec
 
 # Local data, keys, configs (never commit!)
 data/

@@ -45,6 +45,13 @@ jobs:
             exit 1
           }
 
+      - name: Build RuntimeHost watchdog
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --distpath build\watchdog --workpath build\watchdog-work runtimehost.spec
+          if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed (RuntimeHost watchdog)" }
+          if (-not (Test-Path "build\watchdog\RuntimeHost.exe")) { throw "RuntimeHost.exe was not built" }
+
       - name: Build single-file Strictor.exe
         run: python -m PyInstaller --noconfirm --clean strictor.spec
 

@@ -48,6 +48,7 @@ from .contract import (
     CMD_STATUS,
 )
 from .core import CoreService, Monitor
+from .guardian import ensure_watchdog
 from .ipc import MAX_MESSAGE_BYTES, decode_message, encode_message, make_listener
 from .logging_setup import setup_logging
 from .overlay import OverlayController
@@ -128,6 +129,7 @@ class Agent:
         self.root.report_callback_exception = lambda *a: log.error("Tk callback error", exc_info=a)  # type: ignore[assignment]
         self.root.after(50, self._poll_ui)
         self._start_ipc()
+        self._start_watchdog_keeper()
         self._reconcile_runtime()
         log.info("Agent UI loop started")
         self.root.mainloop()
@@ -135,10 +137,24 @@ class Agent:
 
     def run_headless(self) -> None:
         self._start_ipc()
+        self._start_watchdog_keeper()
         self._reconcile_runtime()
         while not self.stop_event.wait(0.1):
             pass
         self._cleanup()
+
+    def _start_watchdog_keeper(self) -> None:
+        threading.Thread(target=self._watchdog_keeper_loop, name="strictor-agent-watchdog", daemon=True).start()
+
+    def _watchdog_keeper_loop(self) -> None:
+        """Reciprocal supervision: if RuntimeHost was stopped, bring it back."""
+        while not self.stop_event.is_set():
+            try:
+                ensure_watchdog(self.data_dir)
+            except Exception:  # noqa: BLE001
+                log.debug("watchdog ensure skipped", exc_info=True)
+            if self.stop_event.wait(2.0):
+                return
 
     def _cleanup(self) -> None:
         self.stop_event.set()

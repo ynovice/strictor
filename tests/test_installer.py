@@ -149,6 +149,26 @@ def test_uninstall_removes_installed_app_entry(fake_winreg, install_dir, tmp_pat
     assert UNINSTALL_KEY not in fake_winreg.keys
 
 
+def test_uninstall_holds_maintenance_marker_while_stopping_processes(fake_winreg, install_dir, tmp_path, monkeypatch):
+    from strictor import guardian
+
+    data = tmp_path / "data"
+    data.mkdir()
+    seen = []
+    monkeypatch.setattr(installer, "_stop_agent", lambda d: seen.append(guardian.maintenance_active(data)))
+    monkeypatch.setattr(installer, "_kill_installed_processes", lambda i, d: seen.append(guardian.maintenance_active(data)))
+    monkeypatch.setattr(installer, "start_menu_folder", lambda: tmp_path / "StartMenu" / "Strictor")
+    monkeypatch.setattr(installer, "startup_shortcut", lambda: tmp_path / "Startup" / "Strictor.lnk")
+    monkeypatch.setattr(installer, "_localappdata", lambda: tmp_path)
+    monkeypatch.setattr(installer.time, "sleep", lambda s: None)
+
+    res = installer.uninstall(purge=False, data_dir=data, install=install_dir)
+
+    assert res["ok"] is True
+    assert seen and all(seen)
+    assert guardian.maintenance_active(data) is False
+
+
 def test_install_from_running_exe_registers_installed_app(tmp_path, monkeypatch):
     src = tmp_path / "download" / "Strictor.exe"
     src.parent.mkdir()
